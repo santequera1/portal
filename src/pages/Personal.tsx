@@ -502,7 +502,7 @@ export default function Personal() {
                         {editingStaff?.user ? "Nueva contrasena (dejar vacio para no cambiar)" : "Contrasena *"}
                       </label>
                       <Input
-                        placeholder={editingStaff?.user ? "Sin cambios" : "Minimo 6 caracteres"}
+                        placeholder={editingStaff?.user ? "Sin cambios" : "Minimo 8 caracteres"}
                         type="password"
                         value={form.password}
                         onChange={(e) => setForm({ ...form, password: e.target.value })}

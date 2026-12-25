@@ -7,8 +7,8 @@ import { createStudentSchema, updateStudentSchema } from '../schemas/student.sch
 
 const router = Router();
 
-router.get('/', authenticate, getStudents);
-router.get('/:id', authenticate, getStudent);
+router.get('/', authenticate, requirePerm('STUDENTS_VIEW'), getStudents);
+router.get('/:id', authenticate, requirePerm('STUDENTS_VIEW'), getStudent);
 router.post('/', authenticate, requireRole('SUPER_ADMIN', 'ADMIN'), validate(createStudentSchema), createStudent);
 router.put('/:id', authenticate, requireRole('SUPER_ADMIN', 'ADMIN'), validate(updateStudentSchema), updateStudent);
 router.delete('/:id', authenticate, requireRole('SUPER_ADMIN', 'ADMIN'), deleteStudent);

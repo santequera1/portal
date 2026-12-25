@@ -6,6 +6,8 @@ import { decorateFee, studentCredit, withTx, registerPayment } from '../services
 import { actorOf } from '../middleware/auth';
 import { sendError, toInt, toPesos, HttpError } from '../utils/httpError';
 import { audit } from '../services/audit.service';
+import { studentScopeOf, studentWhere, studentInScope } from '../services/scope.service';
+import { can } from '../config/permissions';
 
 export async function getStudents(req: AuthRequest, res: Response) {
   try {
@@ -34,6 +36,9 @@ export async function getStudents(req: AuthRequest, res: Response) {
       ];
     }
 
+    // Alcance: el docente solo ve los estudiantes de sus grupos
+    Object.assign(where, { AND: [studentWhere(await studentScopeOf(req.user))] });
+
     const [students, total] = await Promise.all([
       prisma.student.findMany({
         where,
@@ -53,9 +58,13 @@ export async function getStudents(req: AuthRequest, res: Response) {
 
 export async function getStudent(req: AuthRequest, res: Response) {
   try {
-    const { id } = req.params;
+    const id = toInt(req.params.id);
+    // Fuera de su alcance responde 404, igual que si no existiera (no revela quién está inscrito)
+    if (!(await studentInScope(await studentScopeOf(req.user), id))) {
+      return res.status(404).json({ error: 'Estudiante no encontrado' });
+    }
     const student = await prisma.student.findUnique({
-      where: { id: parseInt(id) },
+      where: { id },
       include: {
         class: true,
         section: true,
@@ -148,10 +157,17 @@ export async function getStudent(req: AuthRequest, res: Response) {
       })),
     };
 
+    const role = req.user?.role;
+    const attendances = can(role, 'ACADEMIC_VIEW') ? student.attendances : [];
+    // Quien no maneja dinero (p. ej. docentes) recibe la ficha sin cuotas, pagos ni recibos
+    if (!can(role, 'FIN_COLLECT')) {
+      return res.json({ ...student, attendances, fees: [], receipts: [], balance: 0, financialSummary: null, financeHidden: true });
+    }
+
     const credit = await studentCredit(prisma as any, student.id);
-    res.json({ ...student, fees, balance: credit, financialSummary: { ...financialSummary, credit } });
+    res.json({ ...student, attendances, fees, balance: credit, financialSummary: { ...financialSummary, credit } });
   } catch (error) {
-    res.status(500).json({ error: 'Error al obtener estudiante' });
+    sendError(res, error, 'Error al obtener estudiante');
   }
 }
 
@@ -212,9 +228,15 @@ export async function createStudent(req: AuthRequest, res: Response) {
 
     Object.assign(data, placement);
 
-    const student = await prisma.student.create({
-      data: data as any,
-      include: { class: true, section: true },
+    const actor = actorOf(req);
+    const student = await withTx(async tx => {
+      const st = await tx.student.create({ data: data as any, include: { class: true, section: true } });
+      await audit(tx, actor, {
+        action: 'CREATE', entityType: 'STUDENT', entityId: st.id,
+        summary: `Registrado estudiante ${st.name} ${st.lastName || ''} (${st.admissionNo}) en ${st.class.name}`,
+        after: data,
+      });
+      return st;
     });
 
     res.status(201).json(student);
@@ -252,10 +274,10 @@ export async function updateStudent(req: AuthRequest, res: Response) {
     const id = toInt(req.params.id);
     const data = withoutServerFields(req.body);
 
-    // Convert date strings to Date objects, remove empty strings
-    data.dateOfBirth = data.dateOfBirth ? new Date(data.dateOfBirth) : null;
-    data.fechaExpedicion = data.fechaExpedicion ? new Date(data.fechaExpedicion) : null;
-    data.fechaSalida = data.fechaSalida ? new Date(data.fechaSalida) : null;
+    // Fechas: solo se tocan las que vienen (antes, una edición parcial borraba las demás)
+    for (const k of ['dateOfBirth', 'fechaExpedicion', 'fechaSalida']) {
+      if (k in data) data[k] = data[k] ? new Date(data[k]) : null;
+    }
 
     // Strip empty strings for optional fields
     for (const key of Object.keys(data)) {
@@ -274,10 +296,23 @@ export async function updateStudent(req: AuthRequest, res: Response) {
       Object.assign(data, placement);
     }
 
-    const student = await prisma.student.update({
-      where: { id },
-      data,
-      include: { class: true, section: true },
+    const actor = actorOf(req);
+    const student = await withTx(async tx => {
+      const before = await tx.student.findUnique({ where: { id } });
+      if (!before) throw new HttpError(404, 'Estudiante no encontrado');
+      const st = await tx.student.update({ where: { id }, data, include: { class: true, section: true } });
+      // Bitácora: solo los campos que cambiaron, con su valor anterior y el nuevo
+      const norm = (v: unknown) => (v instanceof Date ? v.toISOString() : v ?? null);
+      const changed = Object.keys(data).filter(k => k in before && norm((before as any)[k]) !== norm((st as any)[k]));
+      if (changed.length) {
+        await audit(tx, actor, {
+          action: 'UPDATE', entityType: 'STUDENT', entityId: id,
+          summary: `Editado estudiante ${st.name} ${st.lastName || ''} (${st.admissionNo}): ${changed.join(', ')}`,
+          before: Object.fromEntries(changed.map(k => [k, norm((before as any)[k])])),
+          after: Object.fromEntries(changed.map(k => [k, norm((st as any)[k])])),
+        });
+      }
+      return st;
     });
 
     res.json(student);
@@ -291,9 +326,17 @@ export async function deleteStudent(req: AuthRequest, res: Response) {
     const actor = actorOf(req);
     const id = toInt(req.params.id);
     await withTx(async tx => {
-      const [fees, payments] = await Promise.all([tx.fee.count({ where: { studentId: id } }), tx.payment.count({ where: { studentId: id } })]);
-      if (fees + payments > 0) {
+      // Notas y asistencia se borran en cascada con el estudiante: con cualquier historial, no se borra
+      const where = { studentId: id };
+      const [fees, payments, attendances, marks, plans, claims, certificates] = await Promise.all([
+        tx.fee.count({ where }), tx.payment.count({ where }), tx.attendance.count({ where }), tx.mark.count({ where }),
+        tx.studentPaymentPlan.count({ where }), tx.paymentClaim.count({ where }), tx.certificate.count({ where }),
+      ]);
+      if (fees + payments + plans + claims + certificates > 0) {
         throw new HttpError(409, 'El estudiante tiene historial financiero y no puede eliminarse. Cambie su estado a inactivo o retirado.');
+      }
+      if (attendances + marks > 0) {
+        throw new HttpError(409, 'El estudiante tiene notas o asistencia registradas y no puede eliminarse. Cambie su estado a inactivo o retirado.');
       }
       const st = await tx.student.delete({ where: { id } });
       await audit(tx, actor, { action: 'DELETE', entityType: 'STUDENT', entityId: id, summary: `Eliminado estudiante ${st.name} ${st.lastName || ''} (${st.admissionNo})`, before: st });

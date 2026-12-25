@@ -95,10 +95,10 @@ export default function Perfil() {
       return;
     }
 
-    if (newPassword.length < 6) {
+    if (newPassword.length < 8) {
       toast({
         title: "Error",
-        description: "La nueva contrasena debe tener al menos 6 caracteres.",
+        description: "La nueva contrasena debe tener al menos 8 caracteres.",
         variant: "destructive",
       });
       return;
@@ -330,7 +330,7 @@ export default function Perfil() {
                         type="password"
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="Minimo 6 caracteres"
+                        placeholder="Minimo 8 caracteres"
                         autoComplete="new-password"
                       />
                     </div>

@@ -31,6 +31,10 @@ import { errorHandler } from './middleware/errorHandler';
 
 const app = express();
 
+// Detras de nginx: confiar solo en el primer proxy, asi req.ip es la IP real
+// del cliente y un X-Forwarded-For inventado no la puede suplantar
+app.set('trust proxy', 1);
+
 app.use(cors({ origin: env.CORS_ORIGIN }));
 app.use(express.json());
 

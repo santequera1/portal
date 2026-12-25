@@ -1098,7 +1098,7 @@ export default function Configuracion() {
                 <label className="text-sm font-medium">Contrasena *</label>
                 <Input
                   type="password"
-                  placeholder="Minimo 6 caracteres"
+                  placeholder="Minimo 8 caracteres"
                   value={userForm.password}
                   onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
                 />

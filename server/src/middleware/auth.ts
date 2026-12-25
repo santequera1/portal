@@ -58,6 +58,6 @@ export function actorOf(req: AuthRequest): Actor {
     id: req.user!.id,
     name: req.user!.name,
     role: req.user!.role,
-    ip: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket?.remoteAddress,
+    ip: req.ip,
   };
 }

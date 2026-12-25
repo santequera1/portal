@@ -7,7 +7,7 @@ export const loginSchema = z.object({
 
 export const registerSchema = z.object({
   email: z.string().email('Email invalido'),
-  password: z.string().min(6, 'Minimo 6 caracteres'),
+  password: z.string().min(8, 'Minimo 8 caracteres'),
   name: z.string().min(2, 'Minimo 2 caracteres'),
   role: z.enum(['SUPER_ADMIN', 'ADMIN', 'TEACHER', 'ACCOUNTANT', 'CASHIER', 'STUDENT', 'PARENT']),
   phone: z.string().optional(),

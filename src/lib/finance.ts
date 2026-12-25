@@ -62,7 +62,7 @@ export const ROLE_LABEL: Record<string, string> = {
   PARENT: "Acudiente",
 };
 
-/** Permisos financieros (espejo de server/src/config/permissions.ts) */
+/** Permisos (espejo de server/src/config/permissions.ts) */
 const PERM = {
   FIN_COLLECT: ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT", "CASHIER"],
   FIN_VIEW: ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT"],
@@ -71,6 +71,10 @@ const PERM = {
   CASH_REVIEW: ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT"],
   AUDIT_VIEW: ["SUPER_ADMIN", "ADMIN"],
   FIN_CONFIG: ["SUPER_ADMIN", "ADMIN"],
+  STAFF_AREA: ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT", "CASHIER", "TEACHER"],
+  STUDENTS_VIEW: ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT", "CASHIER", "TEACHER"],
+  ACADEMIC_VIEW: ["SUPER_ADMIN", "ADMIN", "TEACHER"],
+  STAFF_DIRECTORY: ["SUPER_ADMIN", "ADMIN"],
 } as const;
 export type FinPerm = keyof typeof PERM;
 export const can = (role: string | undefined, perm: FinPerm) => !!role && (PERM[perm] as readonly string[]).includes(role);

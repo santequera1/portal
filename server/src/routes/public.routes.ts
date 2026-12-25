@@ -6,7 +6,7 @@ const router = Router();
 // Límite simple por IP para evitar que se intente adivinar códigos
 const hits = new Map<string, { count: number; reset: number }>();
 function rateLimit(req: Request, res: Response, next: NextFunction) {
-  const ip = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown';
+  const ip = req.ip || 'unknown';
   const now = Date.now();
   const h = hits.get(ip);
   if (!h || h.reset < now) {

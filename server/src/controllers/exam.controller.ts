@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import prisma from '../config/database';
 import { AuthRequest } from '../types';
+import { studentScopeOf, studentWhere } from '../services/scope.service';
 
 // Exam Groups
 export async function getExamGroups(req: AuthRequest, res: Response) {
@@ -111,6 +112,9 @@ export async function getMarks(req: AuthRequest, res: Response) {
     const where: any = {};
     if (examId) where.examId = parseInt(examId as string);
     if (studentId) where.studentId = parseInt(studentId as string);
+    // El docente solo ve las notas de los estudiantes de sus grupos
+    const scope = await studentScopeOf(req.user);
+    if (!scope.all) where.student = studentWhere(scope);
 
     const marks = await prisma.mark.findMany({
       where,
@@ -128,6 +132,13 @@ export async function getMarks(req: AuthRequest, res: Response) {
 export async function submitMarks(req: AuthRequest, res: Response) {
   try {
     const { examId, marks } = req.body;
+    // El docente solo califica a estudiantes de sus grupos
+    const scope = await studentScopeOf(req.user);
+    if (!scope.all) {
+      const ids: number[] = (marks || []).map((m: any) => Number(m.studentId));
+      const allowed = await prisma.student.count({ where: { id: { in: ids }, ...studentWhere(scope) } });
+      if (allowed !== new Set(ids).size) return res.status(403).json({ error: 'Hay estudiantes que no son de tus grupos' });
+    }
 
     const results = await Promise.all(
       marks.map((m: any) =>

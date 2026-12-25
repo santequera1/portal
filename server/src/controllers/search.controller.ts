@@ -1,6 +1,8 @@
 import { Response } from 'express';
 import prisma from '../config/database';
 import { AuthRequest } from '../types';
+import { studentScopeOf, studentWhere } from '../services/scope.service';
+import { can } from '../config/permissions';
 
 export async function search(req: AuthRequest, res: Response) {
   try {
@@ -16,6 +18,7 @@ export async function search(req: AuthRequest, res: Response) {
     if (!type || type === 'STUDENT') {
       const students = await prisma.student.findMany({
         where: {
+          AND: [studentWhere(await studentScopeOf(req.user))],
           OR: [
             { name: { contains: query } },
             { admissionNo: { contains: query } },
@@ -35,12 +38,13 @@ export async function search(req: AuthRequest, res: Response) {
     }
 
     if (!type || type === 'TEACHER') {
+      // Buscar personal por teléfono o correo solo lo puede quien ve la ficha completa del personal
+      const full = can(req.user?.role, 'STAFF_DIRECTORY');
       const staff = await prisma.staffMember.findMany({
         where: {
           OR: [
             { name: { contains: query } },
-            { phone: { contains: query } },
-            { email: { contains: query } },
+            ...(full ? [{ phone: { contains: query } }, { email: { contains: query } }] : []),
           ],
         },
         select: { id: true, name: true, designation: true },

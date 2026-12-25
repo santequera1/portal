@@ -26,6 +26,18 @@ export const PERM = {
   AUDIT_VIEW: ['SUPER_ADMIN', 'ADMIN'],
   /** Configurar recargos por mora y parámetros financieros */
   FIN_CONFIG: ['SUPER_ADMIN', 'ADMIN'],
+
+  // ---- Académico y estudiantes (antes, cualquier usuario con sesión veía todo) ----
+  // STUDENT y PARENT no están en ninguno: su portal tendrá rutas propias (/api/portal/*)
+  // que toman al estudiante de la sesión, nunca de la dirección.
+  /** Datos de referencia del personal: cursos, sedes, materias, horarios, eventos, exámenes, tablero */
+  STAFF_AREA: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'CASHIER', 'TEACHER'],
+  /** Ver estudiantes. TEACHER solo los de sus grupos (lo filtra scope.service) */
+  STUDENTS_VIEW: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'CASHIER', 'TEACHER'],
+  /** Ver asistencia y notas. TEACHER solo las de sus grupos */
+  ACADEMIC_VIEW: ['SUPER_ADMIN', 'ADMIN', 'TEACHER'],
+  /** Ficha completa del personal (teléfono, correo, cuenta). Los demás ven nombre y cargo */
+  STAFF_DIRECTORY: ['SUPER_ADMIN', 'ADMIN'],
 } as const satisfies Record<string, readonly string[]>;
 
 export function can(role: string | undefined, perm: keyof typeof PERM): boolean {

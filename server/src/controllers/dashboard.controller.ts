@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import prisma from '../config/database';
 import { AuthRequest } from '../types';
+import { can } from '../config/permissions';
 
 export async function getDashboardStats(req: AuthRequest, res: Response) {
   try {
@@ -160,7 +161,7 @@ export async function getDashboardStats(req: AuthRequest, res: Response) {
     // Active session
     const activeSession = await prisma.academicSession.findFirst({ where: { isActive: true } });
 
-    res.json({
+    const stats = {
       totalStudents,
       activeStaff: totalStaff,
       teacherCount,
@@ -188,7 +189,22 @@ export async function getDashboardStats(req: AuthRequest, res: Response) {
       })),
       recentActivity,
       academicSession: activeSession?.name || 'No configurada',
-    });
+    };
+
+    // Las cifras de dinero solo las ve quien tiene acceso a finanzas
+    if (!can(req.user?.role, 'FIN_VIEW')) {
+      return res.json({
+        ...stats,
+        monthlyIncome: null,
+        monthlyExpense: null,
+        incomeGrowth: null,
+        financeMonthly: [],
+        pendingFees: [],
+        recentActivity: [],
+        financeHidden: true,
+      });
+    }
+    res.json(stats);
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Error al obtener estadisticas' });

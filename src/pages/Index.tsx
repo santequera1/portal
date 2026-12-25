@@ -10,6 +10,8 @@ import { PendingFees } from "@/components/dashboard/PendingFees";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDashboardStats } from "@/hooks/useDashboard";
 import { useOrganization } from "@/contexts/OrganizationContext";
+import { useAuth } from "@/contexts/AuthContext";
+import { can } from "@/lib/finance";
 import {
   GraduationCap,
   Users,
@@ -25,6 +27,9 @@ const formatCurrency = (value: number) => {
 export default function Index() {
   const { data: stats, isLoading } = useDashboardStats();
   const { selectedOrg } = useOrganization();
+  const { user } = useAuth();
+  // Las cifras de dinero solo para quien ve finanzas (el servidor tampoco las envia)
+  const showFinance = can(user?.role, "FIN_VIEW") && !(stats as any)?.financeHidden;
 
   return (
     <MainLayout>
@@ -78,6 +83,7 @@ export default function Index() {
                 subtitle={`${stats?.teacherCount || 0} docentes`}
                 icon={Users}
               />
+              {showFinance && (
               <StatCard
                 title="Ingresos del Mes"
                 value={formatCurrency(stats?.monthlyIncome || 0)}
@@ -94,6 +100,7 @@ export default function Index() {
                 }
                 variant="gradient"
               />
+              )}
               <StatCard
                 title="Asistencia Hoy"
                 value={`${stats?.attendanceToday?.percentage?.toFixed(1) || 0}%`}
@@ -112,12 +119,14 @@ export default function Index() {
               data={stats?.attendanceWeekly}
               isLoading={isLoading}
             />
-            <FinanceChart
-              data={stats?.financeMonthly}
-              monthlyIncome={stats?.monthlyIncome}
-              monthlyExpense={stats?.monthlyExpense}
-              isLoading={isLoading}
-            />
+            {showFinance && (
+              <FinanceChart
+                data={stats?.financeMonthly}
+                monthlyIncome={stats?.monthlyIncome}
+                monthlyExpense={stats?.monthlyExpense}
+                isLoading={isLoading}
+              />
+            )}
           </div>
 
           {/* Right Column - 1/3 width */}
@@ -129,15 +138,19 @@ export default function Index() {
 
         {/* Bottom Row */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-1">
-            <PendingFees data={stats?.pendingFees} />
-          </div>
+          {showFinance && (
+            <div className="lg:col-span-1">
+              <PendingFees data={stats?.pendingFees} />
+            </div>
+          )}
           <div className="lg:col-span-1">
             <UpcomingEvents data={stats?.upcomingEvents} />
           </div>
-          <div className="lg:col-span-1">
-            <RecentActivity data={stats?.recentActivity} />
-          </div>
+          {showFinance && (
+            <div className="lg:col-span-1">
+              <RecentActivity data={stats?.recentActivity} />
+            </div>
+          )}
         </div>
       </div>
     </MainLayout>

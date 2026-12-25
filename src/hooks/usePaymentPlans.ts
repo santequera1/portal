@@ -2,10 +2,11 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/services/api';
 import type { PaymentPlan, StudentPaymentPlan } from '@/types';
 
-export function usePaymentPlans() {
+export function usePaymentPlans(enabled = true) {
   return useQuery({
     queryKey: ['payment-plans'],
     queryFn: () => api.get<PaymentPlan[]>('/payment-plans'),
+    enabled,
   });
 }
 

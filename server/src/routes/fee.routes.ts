@@ -22,7 +22,7 @@ router.post('/payments', authenticate, requirePerm('FIN_COLLECT'), createPayment
 
 router.get('/summary', authenticate, requirePerm('FIN_VIEW'), getFinanceSummary);
 
-router.get('/types', authenticate, getFeeTypes);
+router.get('/types', authenticate, requirePerm('FIN_COLLECT'), getFeeTypes);
 router.post('/types', authenticate, requirePerm('FIN_CONFIG'), validate(createFeeTypeSchema), createFeeType);
 router.delete('/types/:id', authenticate, requirePerm('FIN_CONFIG'), deleteFeeType);
 

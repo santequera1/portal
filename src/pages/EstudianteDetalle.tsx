@@ -60,18 +60,21 @@ export default function EstudianteDetalle() {
   const navigate = useNavigate();
   const { toast } = useToast();
 
+  const { user } = useAuth();
+  // Docentes no ven finanzas; cajero, contador y administradores si
+  const canCollect = can(user?.role, 'FIN_COLLECT');
+  const canAcademic = can(user?.role, 'ACADEMIC_VIEW');
   const { data: student, isLoading } = useStudent(id ? parseInt(id) : null);
-  const { data: feesData } = useFees({ studentId: id ? parseInt(id) : undefined });
-  const { data: studentPlan } = useStudentPlan(id ? parseInt(id) : undefined);
-  const { data: paymentPlans } = usePaymentPlans();
+  const { data: feesData } = useFees({ studentId: id ? parseInt(id) : undefined }, canCollect && !!id);
+  const { data: studentPlan } = useStudentPlan(canCollect && id ? parseInt(id) : undefined);
+  const { data: paymentPlans } = usePaymentPlans(canCollect);
   const assignPlanMutation = useAssignPlanToStudent();
 
   const updateFee = useUpdateFee();
   const requestVoidFee = useRequestVoidFee();
   const requestDiscount = useRequestDiscount();
   const requestVoidPayment = useRequestVoidPayment();
-  const { data: feeTypes } = useFeeTypes();
-  const { user } = useAuth();
+  const { data: feeTypes } = useFeeTypes(canCollect);
   const canManageFees = can(user?.role, 'FIN_MANAGE');
 
   const fees = ((student as any)?.fees || feesData?.fees || []) as Fee[];
@@ -194,6 +197,7 @@ export default function EstudianteDetalle() {
     );
   }
 
+  const showFinance = canCollect && !(student as any).financeHidden;
   const fs = student?.financialSummary;
   const totalFees = fs?.totalFees || fees.reduce((sum: number, fee: any) => sum + fee.amount, 0);
   const totalPaid = fs?.totalPaid || fees.reduce((sum: number, fee: any) => {
@@ -231,6 +235,7 @@ export default function EstudianteDetalle() {
             </div>
           </div>
           <div className="flex gap-2">
+            {showFinance && (<>
             <Button
               onClick={() => navigate(`/caja?studentId=${student.id}`)}
               className="bg-success hover:bg-success/90 text-white"
@@ -247,6 +252,7 @@ export default function EstudianteDetalle() {
               <Banknote className="w-4 h-4 mr-2" />
               {studentPlan ? "Cambiar Plan" : "Asignar Plan"}
             </Button>
+            </>)}
           </div>
         </div>
 
@@ -254,8 +260,8 @@ export default function EstudianteDetalle() {
         <Tabs defaultValue="personal" className="space-y-4">
           <TabsList className="bg-muted/50">
             <TabsTrigger value="personal">Información Personal</TabsTrigger>
-            <TabsTrigger value="finanzas">Finanzas</TabsTrigger>
-            <TabsTrigger value="academico">Académico</TabsTrigger>
+            {showFinance && <TabsTrigger value="finanzas">Finanzas</TabsTrigger>}
+            {canAcademic && <TabsTrigger value="academico">Académico</TabsTrigger>}
           </TabsList>
 
           {/* Tab: Personal Info */}

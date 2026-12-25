@@ -1,6 +1,9 @@
 import { Response } from 'express';
 import prisma from '../config/database';
 import { AuthRequest } from '../types';
+import { studentScopeOf, sectionInScope, studentInScope } from '../services/scope.service';
+
+const OUT_OF_SCOPE = { error: 'No tienes asignado ese grupo' };
 
 export async function getAttendance(req: AuthRequest, res: Response) {
   try {
@@ -9,6 +12,7 @@ export async function getAttendance(req: AuthRequest, res: Response) {
     if (!sectionId || !date) {
       return res.status(400).json({ error: 'sectionId y date son requeridos' });
     }
+    if (!sectionInScope(await studentScopeOf(req.user), parseInt(sectionId as string))) return res.status(403).json(OUT_OF_SCOPE);
 
     const targetDate = new Date(date as string);
     targetDate.setHours(0, 0, 0, 0);
@@ -44,6 +48,11 @@ export async function getAttendance(req: AuthRequest, res: Response) {
 export async function submitAttendance(req: AuthRequest, res: Response) {
   try {
     const { sectionId, date, records } = req.body;
+    // El docente solo registra en sus grupos, y solo a estudiantes de ese grupo
+    if (!sectionInScope(await studentScopeOf(req.user), Number(sectionId))) return res.status(403).json(OUT_OF_SCOPE);
+    const ids: number[] = (records || []).map((r: any) => Number(r.studentId));
+    const inSection = await prisma.student.count({ where: { id: { in: ids }, sectionId: Number(sectionId) } });
+    if (inSection !== new Set(ids).size) return res.status(400).json({ error: 'Hay estudiantes que no pertenecen a ese grupo' });
     const targetDate = new Date(date);
     targetDate.setHours(0, 0, 0, 0);
 
@@ -71,6 +80,9 @@ export async function getAttendanceReport(req: AuthRequest, res: Response) {
 
     if (!studentId) {
       return res.status(400).json({ error: 'studentId requerido' });
+    }
+    if (!(await studentInScope(await studentScopeOf(req.user), parseInt(studentId as string)))) {
+      return res.status(404).json({ error: 'Estudiante no encontrado' });
     }
 
     const where: any = { studentId: parseInt(studentId as string) };
@@ -106,6 +118,7 @@ export async function getAttendanceSummary(req: AuthRequest, res: Response) {
     if (!sectionId || !month) {
       return res.status(400).json({ error: 'sectionId y month son requeridos' });
     }
+    if (!sectionInScope(await studentScopeOf(req.user), parseInt(sectionId as string))) return res.status(403).json(OUT_OF_SCOPE);
 
     const [year, monthNum] = (month as string).split('-').map(Number);
     const startDate = new Date(year, monthNum - 1, 1);

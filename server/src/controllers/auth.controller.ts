@@ -5,23 +5,41 @@ import { signToken } from '../utils/jwt';
 import { AuthRequest } from '../types';
 import { audit, auditNow } from '../services/audit.service';
 import { actorOf } from '../middleware/auth';
+import { createLimiter } from '../utils/rateLimit';
+
+// Intentos fallidos de ingreso: por cuenta y por IP, en ventanas de 15 minutos
+const failedByAccount = createLimiter({ windowMs: 15 * 60_000, max: 10 });
+const failedByIp = createLimiter({ windowMs: 15 * 60_000, max: 20 });
+export const MIN_PASSWORD = 8;
 
 export async function login(req: AuthRequest, res: Response) {
   try {
     const { email, password } = req.body;
-    const user = await prisma.user.findUnique({ where: { email } });
+    const ip = req.ip || 'desconocida';
+    const accountKey = String(email).trim().toLowerCase();
 
-    const ip = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket?.remoteAddress;
+    if (failedByAccount.blocked(accountKey) || failedByIp.blocked(ip)) {
+      const wait = Math.max(failedByAccount.retryAfter(accountKey), failedByIp.retryAfter(ip));
+      await auditNow(null, { action: 'LOGIN_BLOCKED', entityType: 'USER', entityId: null, summary: `Ingreso bloqueado por demasiados intentos: ${email} desde ${ip}` }).catch(() => {});
+      res.setHeader('Retry-After', String(wait));
+      return res.status(429).json({ error: `Demasiados intentos fallidos. Intente de nuevo en ${Math.ceil(wait / 60)} minutos.` });
+    }
+    const failed = () => { failedByAccount.hit(accountKey); failedByIp.hit(ip); };
+
+    const user = await prisma.user.findUnique({ where: { email } });
     if (!user || !user.active) {
+      failed();
       await auditNow(null, { action: 'LOGIN_FAILED', entityType: 'USER', entityId: user?.id ?? null, summary: `Intento de ingreso fallido: ${email}${user && !user.active ? ' (usuario inactivo)' : ''} desde ${ip}` }).catch(() => {});
       return res.status(401).json({ error: 'Credenciales invalidas' });
     }
 
     const valid = await comparePassword(password, user.password);
     if (!valid) {
+      failed();
       await auditNow(null, { action: 'LOGIN_FAILED', entityType: 'USER', entityId: user.id, summary: `Contrasena incorrecta para ${email} desde ${ip}` }).catch(() => {});
       return res.status(401).json({ error: 'Credenciales invalidas' });
     }
+    failedByAccount.reset(accountKey);
     await auditNow({ id: user.id, name: user.name, role: user.role, ip }, { action: 'LOGIN', entityType: 'USER', entityId: user.id, summary: `Ingreso de ${user.name} (${user.role})` }).catch(() => {});
 
     const token = signToken({ id: user.id, email: user.email, role: user.role, name: user.name });
@@ -110,6 +128,9 @@ export async function updateUser(req: AuthRequest, res: Response) {
 
     const data: any = { name, role, phone, address, cargo, active };
     if (password) {
+      if (String(password).length < MIN_PASSWORD) {
+        return res.status(400).json({ error: `La contrasena debe tener minimo ${MIN_PASSWORD} caracteres` });
+      }
       data.password = await hashPassword(password);
     }
 
@@ -160,8 +181,8 @@ export async function changePassword(req: AuthRequest, res: Response) {
     const userId = req.user!.id;
     const { currentPassword, newPassword } = req.body;
 
-    if (!currentPassword || !newPassword || newPassword.length < 6) {
-      return res.status(400).json({ error: 'Contrasena actual y nueva (min 6 caracteres) son requeridas' });
+    if (!currentPassword || !newPassword || String(newPassword).length < MIN_PASSWORD) {
+      return res.status(400).json({ error: `Contrasena actual y nueva (min ${MIN_PASSWORD} caracteres) son requeridas` });
     }
 
     const user = await prisma.user.findUnique({ where: { id: userId } });

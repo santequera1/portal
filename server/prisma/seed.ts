@@ -4,6 +4,19 @@ import bcrypt from 'bcryptjs';
 const prisma = new PrismaClient();
 
 async function main() {
+  // El seed BORRA TODO. Si la base ya tiene datos reales, se niega a correr.
+  // (migrate reset vacia la base antes de llamar al seed, asi que en local sigue funcionando.)
+  const [nStudents, nPayments, nUsers] = await Promise.all([
+    prisma.student.count(),
+    prisma.payment.count(),
+    prisma.user.count(),
+  ]);
+  if ((nStudents > 0 || nPayments > 0 || nUsers > 0) && process.env.SEED_FORCE !== '1') {
+    console.error(`La base ya tiene datos (${nStudents} estudiantes, ${nPayments} pagos, ${nUsers} usuarios). El seed no se ejecuto.`);
+    console.error('Si de verdad quiere borrarla, ejecute con SEED_FORCE=1 (nunca en produccion).');
+    process.exit(1);
+  }
+
   console.log('Seeding database...');
 
   // Clean existing data (orden: primero lo que depende de otros)

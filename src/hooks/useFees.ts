@@ -18,7 +18,7 @@ interface FinanceSummary {
   incomeGrowth: number;
 }
 
-export function useFees(params?: { studentId?: number; classId?: number; status?: string; page?: number; organizationId?: number; search?: string }) {
+export function useFees(params?: { studentId?: number; classId?: number; status?: string; page?: number; organizationId?: number; search?: string }, enabled = true) {
   const qs = new URLSearchParams();
   if (params?.studentId) qs.set('studentId', String(params.studentId));
   if (params?.classId) qs.set('classId', String(params.classId));
@@ -30,6 +30,7 @@ export function useFees(params?: { studentId?: number; classId?: number; status?
   return useQuery({
     queryKey: ['fees', params],
     queryFn: () => api.get<FeesResponse>(`/fees?${qs}`),
+    enabled,
   });
 }
 
@@ -56,10 +57,11 @@ export function useFinanceSummary(organizationId?: number) {
   });
 }
 
-export function useFeeTypes() {
+export function useFeeTypes(enabled = true) {
   return useQuery({
     queryKey: ['fee-types'],
     queryFn: () => api.get<FeeType[]>('/fees/types'),
+    enabled,
   });
 }
 
