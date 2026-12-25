@@ -3,20 +3,26 @@ import prisma from '../config/database';
 import { hashPassword, comparePassword } from '../utils/password';
 import { signToken } from '../utils/jwt';
 import { AuthRequest } from '../types';
+import { audit, auditNow } from '../services/audit.service';
+import { actorOf } from '../middleware/auth';
 
 export async function login(req: AuthRequest, res: Response) {
   try {
     const { email, password } = req.body;
     const user = await prisma.user.findUnique({ where: { email } });
 
+    const ip = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket?.remoteAddress;
     if (!user || !user.active) {
+      await auditNow(null, { action: 'LOGIN_FAILED', entityType: 'USER', entityId: user?.id ?? null, summary: `Intento de ingreso fallido: ${email}${user && !user.active ? ' (usuario inactivo)' : ''} desde ${ip}` }).catch(() => {});
       return res.status(401).json({ error: 'Credenciales invalidas' });
     }
 
     const valid = await comparePassword(password, user.password);
     if (!valid) {
+      await auditNow(null, { action: 'LOGIN_FAILED', entityType: 'USER', entityId: user.id, summary: `Contrasena incorrecta para ${email} desde ${ip}` }).catch(() => {});
       return res.status(401).json({ error: 'Credenciales invalidas' });
     }
+    await auditNow({ id: user.id, name: user.name, role: user.role, ip }, { action: 'LOGIN', entityType: 'USER', entityId: user.id, summary: `Ingreso de ${user.name} (${user.role})` }).catch(() => {});
 
     const token = signToken({ id: user.id, email: user.email, role: user.role, name: user.name });
 
@@ -38,11 +44,16 @@ export async function register(req: AuthRequest, res: Response) {
       return res.status(400).json({ error: 'El email ya esta registrado' });
     }
 
+    if (req.user!.role !== 'SUPER_ADMIN' && (role === 'SUPER_ADMIN' || role === 'ADMIN')) {
+      return res.status(403).json({ error: 'Solo el super administrador puede crear administradores' });
+    }
+
     const hashed = await hashPassword(password);
     const user = await prisma.user.create({
       data: { email, password: hashed, name, role, phone, address, cargo },
       select: { id: true, email: true, name: true, role: true, phone: true, address: true, cargo: true, active: true },
     });
+    await auditNow(actorOf(req), { action: 'CREATE', entityType: 'USER', entityId: user.id, summary: `Usuario creado: ${email} con rol ${role}` });
 
     res.status(201).json(user);
   } catch (error) {
@@ -81,18 +92,44 @@ export async function getUsers(req: AuthRequest, res: Response) {
 
 export async function updateUser(req: AuthRequest, res: Response) {
   try {
-    const { id } = req.params;
+    const actor = actorOf(req);
+    const id = parseInt(req.params.id);
     const { name, role, phone, address, cargo, active, password } = req.body;
+
+    const target = await prisma.user.findUnique({ where: { id } });
+    if (!target) return res.status(404).json({ error: 'Usuario no encontrado' });
+
+    // Reglas para evitar escalamiento de privilegios
+    const isSuper = actor.role === 'SUPER_ADMIN';
+    if (id === actor.id && ((role && role !== target.role) || active === false)) {
+      return res.status(403).json({ error: 'No puede cambiar su propio rol ni desactivarse' });
+    }
+    if (!isSuper && (target.role === 'SUPER_ADMIN' || role === 'SUPER_ADMIN' || role === 'ADMIN' || target.role === 'ADMIN')) {
+      return res.status(403).json({ error: 'Solo el super administrador puede gestionar administradores' });
+    }
 
     const data: any = { name, role, phone, address, cargo, active };
     if (password) {
       data.password = await hashPassword(password);
     }
 
-    const user = await prisma.user.update({
-      where: { id: parseInt(id) },
-      data,
-      select: { id: true, email: true, name: true, role: true, phone: true, address: true, cargo: true, active: true },
+    const user = await prisma.$transaction(async tx => {
+      const u = await tx.user.update({
+        where: { id },
+        data,
+        select: { id: true, email: true, name: true, role: true, phone: true, address: true, cargo: true, active: true },
+      });
+      const changes: string[] = [];
+      if (role && role !== target.role) changes.push(`rol ${target.role} -> ${role}`);
+      if (active !== undefined && active !== target.active) changes.push(active ? 'activado' : 'DESACTIVADO');
+      if (password) changes.push('contrasena cambiada');
+      await audit(tx, actor, {
+        action: 'UPDATE', entityType: 'USER', entityId: id,
+        summary: `Usuario ${target.email} modificado${changes.length ? ': ' + changes.join(', ') : ''}`,
+        before: { role: target.role, active: target.active, name: target.name },
+        after: { role: u.role, active: u.active, name: u.name },
+      });
+      return u;
     });
 
     res.json(user);

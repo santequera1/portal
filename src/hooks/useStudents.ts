@@ -11,7 +11,7 @@ interface StudentsResponse {
   totalPages: number;
 }
 
-export function useStudents(params?: { page?: number; limit?: number; classId?: number; sectionId?: number; search?: string; status?: string }) {
+export function useStudents(params?: { page?: number; limit?: number; classId?: number; sectionId?: number; search?: string; status?: string; sedeId?: number }) {
   const { selectedOrgId } = useOrganization();
   const queryString = new URLSearchParams();
   if (selectedOrgId) queryString.set('organizationId', String(selectedOrgId));
@@ -21,6 +21,7 @@ export function useStudents(params?: { page?: number; limit?: number; classId?: 
   if (params?.sectionId) queryString.set('sectionId', String(params.sectionId));
   if (params?.search) queryString.set('search', params.search);
   if (params?.status) queryString.set('status', params.status);
+  if (params?.sedeId) queryString.set('sedeId', String(params.sedeId));
 
   return useQuery({
     queryKey: ['students', params, selectedOrgId],

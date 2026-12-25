@@ -14,7 +14,15 @@ import {
   CalendarDays,
   UserCircle,
   X,
+  Wallet,
+  ShieldCheck,
+  MessageSquareWarning,
+  PieChart,
+  FileSearch,
 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/services/api";
+import { can } from "@/lib/finance";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import type { UserRole } from "@/types";
@@ -36,7 +44,12 @@ const navItems: NavItem[] = [
   { title: "Asistencia", icon: UserCheck, href: "/asistencia" },
   { title: "Examenes", icon: ClipboardList, href: "/examenes" },
   { title: "Calificaciones", icon: Award, href: "/calificaciones" },
+  { title: "Caja", icon: Wallet, href: "/caja", roles: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'CASHIER'] },
   { title: "Finanzas", icon: CreditCard, href: "/finanzas", roles: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT'] },
+  { title: "Cartera", icon: PieChart, href: "/cartera", roles: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT'] },
+  { title: "Aprobaciones", icon: ShieldCheck, href: "/aprobaciones", roles: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'CASHIER'] },
+  { title: "Reclamos de pago", icon: MessageSquareWarning, href: "/reclamos", roles: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'CASHIER'] },
+  { title: "Control y auditoría", icon: FileSearch, href: "/control", roles: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT'] },
   { title: "Configuracion", icon: Settings, href: "/configuracion", roles: ['SUPER_ADMIN', 'ADMIN'] },
   { title: "Mi Perfil", icon: UserCircle, href: "/perfil" },
 ];
@@ -53,10 +66,28 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }: Side
   const { user } = useAuth();
   const userRole = user?.role;
 
-  const visibleItems = navItems.filter(item => {
-    if (!item.roles) return true;
-    return userRole && item.roles.includes(userRole);
+  // Solicitudes pendientes de aprobación (solo para quien aprueba)
+  const isApprover = can(userRole, "FIN_APPROVE");
+  const { data: pending } = useQuery({
+    queryKey: ["approvals", "pending-count"],
+    queryFn: () => api.get<{ pendingCount: number }>("/approvals?status=PENDING&limit=1"),
+    enabled: isApprover,
+    refetchInterval: 60_000,
   });
+
+  // El cajero no ve módulos académicos que no le corresponden
+  const cashierHidden = ["/academico", "/asistencia", "/examenes", "/calificaciones", "/calendario"];
+  const visibleItems = navItems
+    .filter(item => {
+      if (userRole === 'CASHIER' && cashierHidden.includes(item.href)) return false;
+      if (!item.roles) return true;
+      return userRole && item.roles.includes(userRole);
+    })
+    .map(item =>
+      item.href === "/aprobaciones" && isApprover && pending?.pendingCount
+        ? { ...item, badge: String(pending.pendingCount) }
+        : item,
+    );
 
   return (
     <>

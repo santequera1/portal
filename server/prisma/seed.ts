@@ -6,13 +6,26 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('Seeding database...');
 
-  // Clean existing data
+  // Clean existing data (orden: primero lo que depende de otros)
+  await prisma.auditLog.deleteMany();
+  await prisma.sequence.deleteMany();
+  await prisma.attachment.deleteMany();
+  await prisma.claimNote.deleteMany();
+  await prisma.paymentClaim.deleteMany();
+  await prisma.certificate.deleteMany();
+  await prisma.approvalRequest.deleteMany();
+  await prisma.receipt.deleteMany();
+  await prisma.transaction.deleteMany();
+  await prisma.paymentAllocation.deleteMany();
   await prisma.schedule.deleteMany();
   await prisma.mark.deleteMany();
   await prisma.exam.deleteMany();
   await prisma.examGroup.deleteMany();
   await prisma.payment.deleteMany();
+  await prisma.cashSession.deleteMany();
   await prisma.fee.deleteMany();
+  await prisma.studentPaymentPlan.deleteMany();
+  await prisma.paymentPlan.deleteMany();
   await prisma.feeType.deleteMany();
   await prisma.feeGroup.deleteMany();
   await prisma.attendance.deleteMany();
@@ -26,7 +39,7 @@ async function main() {
   await prisma.staffOrganization.deleteMany();
   await prisma.staffMember.deleteMany();
   await prisma.academicSession.deleteMany();
-  await prisma.transaction.deleteMany();
+  // (transactions ya eliminadas arriba)
   await prisma.event.deleteMany();
   await prisma.gradeScale.deleteMany();
   await prisma.schoolConfig.deleteMany();
@@ -74,6 +87,9 @@ async function main() {
   });
   const accountant = await prisma.user.create({
     data: { email: 'contabilidad@minerva.edu.co', password: passwordHash, name: 'Sandra Contadora', role: 'ACCOUNTANT', phone: '300-567-8901', cargo: 'Contadora' },
+  });
+  await prisma.user.create({
+    data: { email: 'caja@minerva.edu.co', password: passwordHash, name: 'Carlos Cajero', role: 'CASHIER', phone: '300-555-0000', cargo: 'Cajero' },
   });
   const parent = await prisma.user.create({
     data: { email: 'padre@minerva.edu.co', password: passwordHash, name: 'Pedro Garcia', role: 'PARENT', phone: '300-678-9012' },
@@ -521,70 +537,10 @@ async function main() {
   // Fee Group
   await prisma.feeGroup.create({ data: { name: 'Cuotas 2024-2025', sessionId: session.id } });
 
-  // Fees for each active student
+  // Nota: no se crean cuotas, pagos ni transacciones de ejemplo.
+  // Los datos financieros reales se cargan con scripts/import-excel.ts
   const activeStudents = students.filter(s => s.status !== 'inactive');
-  for (const student of activeStudents) {
-    await prisma.fee.create({
-      data: { studentId: student.id, feeTypeId: matricula.id, amount: 500000, dueDate: new Date('2024-02-15'), status: 'PAID' },
-    });
-
-    const monthlyAmount = 350000 + Math.floor(Math.random() * 100000);
-    for (let month = 1; month <= 5; month++) {
-      const dueDate = new Date(2025, month, 15);
-      const isPaid = month <= 2;
-      const isPartial = month === 3 && Math.random() > 0.5;
-      const isOverdue = month <= 1 && !isPaid;
-
-      await prisma.fee.create({
-        data: {
-          studentId: student.id,
-          feeTypeId: mensualidad.id,
-          amount: monthlyAmount,
-          dueDate,
-          status: isPaid ? 'PAID' : isPartial ? 'PARTIAL' : isOverdue ? 'OVERDUE' : 'PENDING',
-        },
-      });
-    }
-  }
-
-  // Some payments
-  const paidFees = await prisma.fee.findMany({ where: { status: 'PAID' } });
-  for (const fee of paidFees) {
-    await prisma.payment.create({
-      data: { feeId: fee.id, studentId: fee.studentId, amount: fee.amount, method: 'CASH', date: new Date(fee.dueDate.getTime() - 86400000 * 5) },
-    });
-  }
-
-  const partialFees = await prisma.fee.findMany({ where: { status: 'PARTIAL' } });
-  for (const fee of partialFees) {
-    await prisma.payment.create({
-      data: { feeId: fee.id, studentId: fee.studentId, amount: Math.floor(fee.amount * 0.5), method: 'TRANSFER' },
-    });
-  }
-
-  console.log('Fees and payments created');
-
-  // Transactions - with organizationId
-  const transactionData = [
-    { type: 'INCOME', description: 'Cobro de matriculas Febrero - Minerva', amount: 12000000, category: 'Matricula', date: new Date('2025-02-10'), organizationId: minerva.id },
-    { type: 'INCOME', description: 'Mensualidades Febrero - Minerva', amount: 8500000, category: 'Mensualidad', date: new Date('2025-02-15'), organizationId: minerva.id },
-    { type: 'INCOME', description: 'Mensualidades Marzo - Minerva', amount: 7200000, category: 'Mensualidad', date: new Date('2025-03-15'), organizationId: minerva.id },
-    { type: 'EXPENSE', description: 'Nomina docentes Febrero - Minerva', amount: 15000000, category: 'Nomina', date: new Date('2025-02-28'), organizationId: minerva.id },
-    { type: 'EXPENSE', description: 'Servicios publicos Febrero', amount: 2500000, category: 'Servicios', date: new Date('2025-02-20'), organizationId: minerva.id },
-    { type: 'EXPENSE', description: 'Material didactico', amount: 1200000, category: 'Materiales', date: new Date('2025-02-25'), organizationId: minerva.id },
-    { type: 'INCOME', description: 'Cobro matriculas Fundisalud', amount: 5000000, category: 'Matricula', date: new Date('2025-02-10'), organizationId: fundisalud.id },
-    { type: 'INCOME', description: 'Mensualidades Febrero - Fundisalud', amount: 3500000, category: 'Mensualidad', date: new Date('2025-02-15'), organizationId: fundisalud.id },
-    { type: 'EXPENSE', description: 'Nomina docentes Febrero - Fundisalud', amount: 8000000, category: 'Nomina', date: new Date('2025-02-28'), organizationId: fundisalud.id },
-    { type: 'EXPENSE', description: 'Nomina docentes Marzo - Minerva', amount: 15000000, category: 'Nomina', date: new Date('2025-03-28'), organizationId: minerva.id },
-    { type: 'INCOME', description: 'Cobro transporte Febrero', amount: 3500000, category: 'Transporte', date: new Date('2025-02-12'), organizationId: minerva.id },
-    { type: 'EXPENSE', description: 'Mantenimiento instalaciones', amount: 800000, category: 'Mantenimiento', date: new Date('2025-03-05'), organizationId: fundisalud.id },
-  ];
-
-  for (const t of transactionData) {
-    await prisma.transaction.create({ data: { ...t, status: 'completed' } });
-  }
-
-  console.log('Transactions created');
+  void matricula; void mensualidad;
 
   // Attendance (last 5 school days)
   const today = new Date();

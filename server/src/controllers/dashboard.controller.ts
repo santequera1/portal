@@ -17,7 +17,7 @@ export async function getDashboardStats(req: AuthRequest, res: Response) {
     const studentWhere: any = { status: 'active' };
     const staffWhere: any = {};
     const teacherWhere: any = { designation: 'Profesor' };
-    const transWhere: any = {};
+    const transWhere: any = { status: 'completed' }; // excluye anulados
 
     if (orgFilter) {
       studentWhere.organizationId = orgFilter;
@@ -115,23 +115,23 @@ export async function getDashboardStats(req: AuthRequest, res: Response) {
 
     // Pending fees
     const pendingFeesData = await prisma.fee.findMany({
-      where: { status: { in: ['PENDING', 'OVERDUE'] } },
+      where: { status: { in: ['PENDING', 'PARTIAL'] }, dueDate: { lt: now } },
       include: {
         student: { select: { id: true, name: true, class: true, section: true } },
-        payments: true,
+        allocations: { include: { payment: { select: { status: true } } } },
       },
       take: 10,
       orderBy: { dueDate: 'asc' },
     });
 
     const pendingFees = pendingFeesData.map(f => {
-      const totalPaid = f.payments.reduce((sum, p) => sum + p.amount, 0);
+      const totalPaid = f.allocations.filter(a => a.payment.status === 'ACTIVE').reduce((sum, a) => sum + a.amount, 0);
       const daysOverdue = Math.max(0, Math.floor((now.getTime() - f.dueDate.getTime()) / (1000 * 60 * 60 * 24)));
       return {
         id: f.id,
         name: f.student.name,
         class: `${f.student.class.name} ${f.student.section?.name || ''}`.trim(),
-        amount: f.amount - totalPaid,
+        amount: f.amount - (f.discount || 0) - totalPaid,
         daysOverdue,
       };
     });

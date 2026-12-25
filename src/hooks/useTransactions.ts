@@ -30,7 +30,10 @@ export function useTransactions(params?: { type?: string; from?: string; to?: st
 export function useCreateTransaction() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (data: { type: string; description: string; amount: number; date?: string; category: string; status?: string }) =>
+    mutationFn: (data: {
+      type: string; description: string; amount: number; date?: string; category: string; status?: string;
+      notes?: string; reference?: string; personName?: string; personType?: string; paymentMethod?: string; bank?: string; organizationId?: number | null;
+    }) =>
       api.post<Transaction>('/transactions', data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['transactions'] });
@@ -39,13 +42,4 @@ export function useCreateTransaction() {
   });
 }
 
-export function useDeleteTransaction() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: number) => api.delete(`/transactions/${id}`),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['transactions'] });
-      qc.invalidateQueries({ queryKey: ['finance-summary'] });
-    },
-  });
-}
+// Las transacciones no se eliminan: se solicita su anulación (useRequestVoidTransaction en useFinanceOps).

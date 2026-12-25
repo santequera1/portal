@@ -1,3 +1,4 @@
+import { decorateFee } from '../services/finance.service';
 import { Request, Response } from 'express';
 import prisma from '../config/database';
 
@@ -69,7 +70,7 @@ export async function webhookStudentDetail(req: Request, res: Response) {
         class: true,
         section: true,
         sede: true,
-        fees: { include: { feeType: true, payments: true } },
+        fees: { include: { feeType: true, allocations: { include: { payment: { select: { id: true, status: true, method: true, paidAt: true, amount: true } } } } } },
         attendances: { orderBy: { date: 'desc' }, take: 30 },
       },
     });
@@ -144,21 +145,21 @@ export async function webhookFinanceSummary(_req: Request, res: Response) {
 
     const [monthlyIncome, monthlyExpense, pendingFees, overdueFees] = await Promise.all([
       prisma.transaction.aggregate({
-        where: { type: 'INCOME', date: { gte: startOfMonth, lte: endOfMonth } },
+        where: { status: 'completed', type: 'INCOME', date: { gte: startOfMonth, lte: endOfMonth } },
         _sum: { amount: true },
       }),
       prisma.transaction.aggregate({
-        where: { type: 'EXPENSE', date: { gte: startOfMonth, lte: endOfMonth } },
+        where: { status: 'completed', type: 'EXPENSE', date: { gte: startOfMonth, lte: endOfMonth } },
         _sum: { amount: true },
       }),
       prisma.fee.count({ where: { status: 'PENDING' } }),
-      prisma.fee.count({ where: { status: 'OVERDUE' } }),
+      prisma.fee.count({ where: { status: { in: ['PENDING', 'PARTIAL'] }, dueDate: { lt: new Date(new Date().setHours(0, 0, 0, 0)) } } }),
     ]);
 
     const prevStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const prevEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59);
     const prevIncome = await prisma.transaction.aggregate({
-      where: { type: 'INCOME', date: { gte: prevStart, lte: prevEnd } },
+      where: { status: 'completed', type: 'INCOME', date: { gte: prevStart, lte: prevEnd } },
       _sum: { amount: true },
     });
 
@@ -215,7 +216,8 @@ export async function webhookFees(req: Request, res: Response) {
 
     const where: any = {};
     if (studentId) where.studentId = parseInt(studentId as string);
-    if (status) where.status = status;
+    if (status === 'OVERDUE') { where.status = { in: ['PENDING', 'PARTIAL'] }; where.dueDate = { lt: new Date(new Date().setHours(0, 0, 0, 0)) }; }
+    else if (status) where.status = status;
     if (classId) where.student = { classId: parseInt(classId as string) };
 
     const [fees, total] = await Promise.all([
@@ -224,7 +226,7 @@ export async function webhookFees(req: Request, res: Response) {
         include: {
           student: { select: { id: true, name: true, admissionNo: true, class: true, section: true } },
           feeType: true,
-          payments: true,
+          allocations: { include: { payment: { select: { id: true, status: true, method: true, paidAt: true, amount: true } } } },
         },
         skip,
         take: limitNum,
@@ -233,10 +235,7 @@ export async function webhookFees(req: Request, res: Response) {
       prisma.fee.count({ where }),
     ]);
 
-    const feesWithBalance = fees.map(fee => {
-      const totalPaid = fee.payments.reduce((sum, p) => sum + p.amount, 0);
-      return { ...fee, totalPaid, balance: fee.amount - totalPaid };
-    });
+    const feesWithBalance = fees.map(fee => decorateFee(fee));
 
     res.json({ fees: feesWithBalance, total, page: pageNum, limit: limitNum, totalPages: Math.ceil(total / limitNum) });
   } catch (error) {
@@ -249,12 +248,16 @@ export async function webhookPayments(req: Request, res: Response) {
     const { studentId, feeId } = req.query;
     const where: any = {};
     if (studentId) where.studentId = parseInt(studentId as string);
-    if (feeId) where.feeId = parseInt(feeId as string);
+    if (feeId) where.allocations = { some: { feeId: parseInt(feeId as string) } };
 
     const payments = await prisma.payment.findMany({
       where,
-      include: { fee: { include: { feeType: true } }, student: { select: { id: true, name: true } } },
-      orderBy: { date: 'desc' },
+      include: {
+        allocations: { include: { fee: { include: { feeType: true } } } },
+        receipt: { select: { receiptNumber: true, status: true } },
+        student: { select: { id: true, name: true } },
+      },
+      orderBy: { paidAt: 'desc' },
     });
     res.json(payments);
   } catch (error) {
@@ -434,7 +437,7 @@ export async function webhookDashboard(req: Request, res: Response) {
     const studentWhere: any = { status: 'active' };
     const staffWhere: any = {};
     const teacherWhere: any = { designation: 'Profesor' };
-    const transWhere: any = {};
+    const transWhere: any = { status: 'completed' }; // excluye anulados
 
     if (orgFilter) {
       studentWhere.organizationId = orgFilter;
@@ -485,23 +488,23 @@ export async function webhookDashboard(req: Request, res: Response) {
     }));
 
     const pendingFeesData = await prisma.fee.findMany({
-      where: { status: { in: ['PENDING', 'OVERDUE'] } },
+      where: { status: { in: ['PENDING', 'PARTIAL'] }, dueDate: { lt: now } },
       include: {
         student: { select: { id: true, name: true, class: true, section: true } },
-        payments: true,
+        allocations: { include: { payment: { select: { status: true } } } },
       },
       take: 10,
       orderBy: { dueDate: 'asc' },
     });
 
     const pendingFees = pendingFeesData.map(f => {
-      const totalPaid = f.payments.reduce((sum, p) => sum + p.amount, 0);
+      const totalPaid = f.allocations.filter(a => a.payment.status === 'ACTIVE').reduce((sum, a) => sum + a.amount, 0);
       const daysOverdue = Math.max(0, Math.floor((now.getTime() - f.dueDate.getTime()) / (1000 * 60 * 60 * 24)));
       return {
         id: f.id,
         name: f.student.name,
         class: `${f.student.class.name} ${f.student.section?.name || ''}`.trim(),
-        amount: f.amount - totalPaid,
+        amount: f.amount - (f.discount || 0) - totalPaid,
         daysOverdue,
       };
     });

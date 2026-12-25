@@ -36,3 +36,12 @@ nul
 
 # Lock files
 bun.lockb
+
+# Soportes subidos (comprobantes de pago)
+server/uploads/
+
+# Datos reales de estudiantes / pagos: nunca al repositorio ni a public/
+*.xlsx
+*.xls
+public/*.csv
+public/*.pdf

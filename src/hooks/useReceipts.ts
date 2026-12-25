@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
 import type { Receipt } from '@/types';
 
@@ -30,14 +30,3 @@ export function useReceipt(id: number | null) {
   });
 }
 
-export function useDeleteReceipt() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: number) => api.delete(`/receipts/${id}`),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['receipts'] });
-      queryClient.invalidateQueries({ queryKey: ['student'] });
-      queryClient.invalidateQueries({ queryKey: ['students'] });
-    },
-  });
-}

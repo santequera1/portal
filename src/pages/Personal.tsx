@@ -79,6 +79,7 @@ const ROLES = [
   { value: "ADMIN", label: "Administrador" },
   { value: "TEACHER", label: "Profesor" },
   { value: "ACCOUNTANT", label: "Contador" },
+  { value: "CASHIER", label: "Cajero" },
 ];
 
 const ROLE_LABELS: Record<string, string> = {

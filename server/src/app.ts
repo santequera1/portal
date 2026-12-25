@@ -19,6 +19,14 @@ import { webhookRouter } from './routes/webhook.routes';
 import { sedeRouter } from './routes/sede.routes';
 import { paymentPlanRouter } from './routes/paymentPlan.routes';
 import { receiptRouter } from './routes/receipt.routes';
+import { paymentRouter } from './routes/payment.routes';
+import { cashRouter } from './routes/cash.routes';
+import { approvalRouter } from './routes/approval.routes';
+import { claimRouter } from './routes/claim.routes';
+import { attachmentRouter } from './routes/attachment.routes';
+import { auditRouter } from './routes/audit.routes';
+import { financeReportRouter } from './routes/financeReport.routes';
+import { publicRouter } from './routes/public.routes';
 import { errorHandler } from './middleware/errorHandler';
 
 const app = express();
@@ -45,6 +53,14 @@ app.use('/api/webhook', webhookRouter);
 app.use('/api/sedes', sedeRouter);
 app.use('/api/payment-plans', paymentPlanRouter);
 app.use('/api/receipts', receiptRouter);
+app.use('/api/payments', paymentRouter);
+app.use('/api/cash', cashRouter);
+app.use('/api/approvals', approvalRouter);
+app.use('/api/claims', claimRouter);
+app.use('/api/attachments', attachmentRouter);
+app.use('/api/audit', auditRouter);
+app.use('/api/finance-reports', financeReportRouter);
+app.use('/api/public', publicRouter);
 
 // Health check
 app.get('/api/health', (_req, res) => {

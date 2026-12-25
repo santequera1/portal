@@ -20,6 +20,8 @@ model Organization {
   sedes        Sede[]
   staffOrgs    StaffOrganization[]
   schedules    Schedule[]
+  payments     Payment[]
+  cashSessions CashSession[]
 }
 
 model Sede {
@@ -50,6 +52,12 @@ model User {
 
   student     Student?
   staffMember StaffMember?
+
+  paymentsReceived   Payment[]         @relation("PaymentReceivedBy")
+  cashSessions       CashSession[]     @relation("CashSessionUser")
+  cashSessionReviews CashSession[]     @relation("CashSessionReviewer")
+  approvalRequests   ApprovalRequest[] @relation("ApprovalRequestedBy")
+  approvalReviews    ApprovalRequest[] @relation("ApprovalReviewedBy")
 }
 
 model AcademicSession {
@@ -139,25 +147,25 @@ model TeacherAssignment {
 }
 
 model Student {
-  id               Int       @id @default(autoincrement())
-  admissionNo      String    @unique
-  name             String
-  lastName         String?
-  dateOfBirth      DateTime?
-  gender           String
-  bloodGroup       String?
-  religion         String?
-  nationality      String?   @default("Colombiana")
-  photo            String?
-  email            String?
-  phone            String?
+  id          Int       @id @default(autoincrement())
+  admissionNo String    @unique
+  name        String
+  lastName    String?
+  dateOfBirth DateTime?
+  gender      String
+  bloodGroup  String?
+  religion    String?
+  nationality String?   @default("Colombiana")
+  photo       String?
+  email       String?
+  phone       String?
 
   // Identificacion
-  tipoIdentificacion    String?
-  numeroIdentificacion  String?
-  fechaExpedicion       DateTime?
-  lugarExpedicion       String?
-  lugarNacimiento       String?
+  tipoIdentificacion   String?
+  numeroIdentificacion String?
+  fechaExpedicion      DateTime?
+  lugarExpedicion      String?
+  lugarNacimiento      String?
 
   // Seguridad Social
   tipoSalud        String?
@@ -168,44 +176,46 @@ model Student {
   eps              String?
 
   // Responsable / Acudiente
-  responsableTipo       String?
-  fatherName            String?
-  fatherPhone           String?
-  fatherEmail           String?
-  fatherOccupation      String?
-  motherName            String?
-  motherPhone           String?
-  acudienteNombre       String?
-  acudienteTelefono     String?
-  acudienteEmail        String?
-  acudienteOcupacion    String?
+  responsableTipo    String?
+  fatherName         String?
+  fatherPhone        String?
+  fatherEmail        String?
+  fatherOccupation   String?
+  motherName         String?
+  motherPhone        String?
+  acudienteNombre    String?
+  acudienteTelefono  String?
+  acudienteEmail     String?
+  acudienteOcupacion String?
 
-  address          String?
-  classId          Int
-  sectionId        Int
-  organizationId   Int?
-  sedeId           Int?
-  semester         Int?
-  balance          Float     @default(0)
-  enrollmentDate   DateTime  @default(now())
-  exalumno         Boolean   @default(false)
-  fechaSalida      DateTime?
-  status           String    @default("active")
-  userId           Int?      @unique
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  address        String?
+  classId        Int
+  sectionId      Int
+  organizationId Int?
+  sedeId         Int?
+  semester       Int?
+  balance        Float     @default(0) // cache del saldo a favor (se recalcula desde PaymentAllocation)
+  enrollmentDate DateTime  @default(now())
+  exalumno       Boolean   @default(false)
+  fechaSalida    DateTime?
+  status         String    @default("active")
+  userId         Int?      @unique
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
-  class        Class         @relation(fields: [classId], references: [id])
-  section      Section       @relation(fields: [sectionId], references: [id])
-  user         User?         @relation(fields: [userId], references: [id])
-  organization Organization? @relation(fields: [organizationId], references: [id])
-  sede         Sede?         @relation(fields: [sedeId], references: [id])
+  class        Class                @relation(fields: [classId], references: [id])
+  section      Section              @relation(fields: [sectionId], references: [id])
+  user         User?                @relation(fields: [userId], references: [id])
+  organization Organization?        @relation(fields: [organizationId], references: [id])
+  sede         Sede?                @relation(fields: [sedeId], references: [id])
   attendances  Attendance[]
   fees         Fee[]
   payments     Payment[]
   marks        Mark[]
   paymentPlans StudentPaymentPlan[]
   receipts     Receipt[]
+  claims       PaymentClaim[]
+  certificates Certificate[]
 }
 
 model StaffMember {
@@ -284,21 +294,21 @@ model FeeGroup {
 }
 
 model PaymentPlan {
-  id          Int      @id @default(autoincrement())
+  id          Int     @id @default(autoincrement())
   name        String
   description String?
 
   // Pricing
-  enrollmentFee   Float  @default(0)
-  tuitionAmount   Float
-  frequency       String // WEEKLY, BIWEEKLY, MONTHLY, QUARTERLY, YEARLY, CUSTOM
-  installments    Int
-  totalSemesters  Int    @default(3) // Total semesters in the program
+  enrollmentFee  Float  @default(0)
+  tuitionAmount  Float
+  frequency      String // WEEKLY, BIWEEKLY, MONTHLY, QUARTERLY, YEARLY, CUSTOM
+  installments   Int
+  totalSemesters Int    @default(3) // Total semesters in the program
 
   // Additional charges
-  materialsCharge  Float @default(0)
-  uniformCharge    Float @default(0)
-  transportCharge  Float @default(0)
+  materialsCharge Float @default(0)
+  uniformCharge   Float @default(0)
+  transportCharge Float @default(0)
 
   // Discounts
   discountPercent Float @default(0)
@@ -314,7 +324,7 @@ model PaymentPlan {
 }
 
 model StudentPaymentPlan {
-  id            Int     @id @default(autoincrement())
+  id            Int @id @default(autoincrement())
   studentId     Int
   paymentPlanId Int
 
@@ -323,8 +333,8 @@ model StudentPaymentPlan {
   customDiscount Float?
 
   // Status
-  active    Boolean  @default(true)
-  startDate DateTime @default(now())
+  active    Boolean   @default(true)
+  startDate DateTime  @default(now())
   endDate   DateTime?
 
   createdAt DateTime @default(now())
@@ -336,66 +346,303 @@ model StudentPaymentPlan {
   @@unique([studentId, paymentPlanId, active])
 }
 
+// ============================================================
+// FINANZAS — diseño antifraude
+// Regla general: ningún registro financiero se borra. Se ANULA
+// (status VOIDED) con motivo, usuario y fecha, y la anulación
+// requiere aprobación de un usuario distinto al solicitante.
+// ============================================================
+
+// Cuota / cargo que debe un estudiante
 model Fee {
-  id                   Int      @id @default(autoincrement())
+  id                   Int       @id @default(autoincrement())
   studentId            Int
   feeTypeId            Int
-  amount               Float
+  amount               Float // valor bruto del cargo
+  discount             Float     @default(0) // descuento aprobado
+  discountReason       String?
   dueDate              DateTime
   description          String?
-  status               String   @default("PENDING")
+  // PENDING | PARTIAL | PAID | VOIDED  (OVERDUE se calcula por fecha)
+  status               String    @default("PENDING")
+  source               String    @default("MANUAL") // MANUAL | IMPORT | PLAN | SURCHARGE
   studentPaymentPlanId Int?
   installmentNumber    Int?
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  createdById          Int?
+  voidedAt             DateTime?
+  voidedById           Int?
+  voidReason           String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
-  student  Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  feeType  FeeType   @relation(fields: [feeTypeId], references: [id])
-  payments Payment[]
+  student     Student             @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  feeType     FeeType             @relation(fields: [feeTypeId], references: [id])
+  allocations PaymentAllocation[]
+
+  @@index([studentId])
+  @@index([status, dueDate])
 }
 
+// Un pago = un recibo. Puede repartirse entre varias cuotas.
 model Payment {
-  id        Int      @id @default(autoincrement())
-  feeId     Int
-  studentId Int
-  amount    Float
-  date      DateTime @default(now())
-  method    String   @default("CASH")
-  reference String?
-  createdAt DateTime @default(now())
+  id             Int       @id @default(autoincrement())
+  studentId      Int
+  organizationId Int
+  amount         Float
+  // CASH | TRANSFER | CARD | CHECK | BALANCE (uso de saldo a favor)
+  method         String    @default("CASH")
+  bank           String? // Nequi, Daviplata, Bancolombia...
+  reference      String? // nº de transferencia / consignación
+  payerName      String? // quién entregó el dinero (acudiente)
+  payerDocument  String?
+  notes          String?
+  paidAt         DateTime  @default(now()) // fecha real del pago
+  // CASHIER (caja) | HISTORICAL (aprobado) | IMPORT | BALANCE
+  source         String    @default("CASHIER")
+  status         String    @default("ACTIVE") // ACTIVE | VOIDED
+  receivedById   Int
+  cashSessionId  Int?
+  voidedAt       DateTime?
+  voidedById     Int?
+  voidReason     String?
+  createdAt      DateTime  @default(now())
 
-  fee     Fee     @relation(fields: [feeId], references: [id], onDelete: Cascade)
-  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  receipt Receipt?
+  student      Student             @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  organization Organization        @relation(fields: [organizationId], references: [id])
+  receivedBy   User                @relation("PaymentReceivedBy", fields: [receivedById], references: [id])
+  cashSession  CashSession?        @relation(fields: [cashSessionId], references: [id])
+  allocations  PaymentAllocation[]
+  receipt      Receipt?
+  transaction  Transaction?
+
+  @@index([studentId])
+  @@index([cashSessionId])
+  @@index([status, paidAt])
+  @@index([method, reference])
+}
+
+// Reparto de un pago entre cuotas. feeId = null => saldo a favor del estudiante.
+model PaymentAllocation {
+  id        Int   @id @default(autoincrement())
+  paymentId Int
+  feeId     Int?
+  amount    Float
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  fee     Fee?    @relation(fields: [feeId], references: [id], onDelete: Restrict)
+
+  @@index([feeId])
 }
 
 model Receipt {
-  id            Int      @id @default(autoincrement())
-  receiptNumber String   @unique
-  paymentId     Int      @unique
-  studentId     Int
-  concept       String
-  amount        Float
-  date          DateTime @default(now())
-  notes         String?
-  createdAt     DateTime @default(now())
+  id               Int       @id @default(autoincrement())
+  receiptNumber    String    @unique
+  verificationCode String    @unique
+  paymentId        Int       @unique
+  studentId        Int
+  organizationId   Int
+  concept          String
+  amount           Float
+  date             DateTime  @default(now())
+  notes            String?
+  status           String    @default("VALID") // VALID | VOIDED
+  issuedById       Int
+  printCount       Int       @default(0)
+  voidedAt         DateTime?
+  voidReason       String?
+  createdAt        DateTime  @default(now())
 
-  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
-  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
 }
 
+// Otros ingresos y egresos del colegio (y espejo contable de los pagos)
 model Transaction {
-  id             Int      @id @default(autoincrement())
-  type           String
+  id             Int       @id @default(autoincrement())
+  type           String // INCOME | EXPENSE
   description    String
   amount         Float
-  date           DateTime @default(now())
+  date           DateTime  @default(now())
   category       String
-  status         String   @default("completed")
+  status         String    @default("completed") // completed | voided
+  paymentMethod  String? // CASH | TRANSFER | ...
+  bank           String?
+  reference      String?
+  personName     String?
+  notes          String?
   organizationId Int?
-  createdAt      DateTime @default(now())
+  paymentId      Int?      @unique // si viene de un pago de estudiante
+  cashSessionId  Int? // egresos pagados con dinero de la caja
+  createdById    Int?
+  voidedAt       DateTime?
+  voidedById     Int?
+  voidReason     String?
+  createdAt      DateTime  @default(now())
 
   organization Organization? @relation(fields: [organizationId], references: [id])
+  payment      Payment?      @relation(fields: [paymentId], references: [id])
+  cashSession  CashSession?  @relation(fields: [cashSessionId], references: [id])
+
+  @@index([type, date])
+}
+
+// Apertura / cierre de caja por usuario
+model CashSession {
+  id             Int       @id @default(autoincrement())
+  userId         Int
+  organizationId Int?
+  openedAt       DateTime  @default(now())
+  openingAmount  Float     @default(0) // base de caja
+  openingNotes   String?
+  closedAt       DateTime?
+  expectedCash   Float? // calculado al cerrar
+  declaredCash   Float? // contado por el cajero
+  difference     Float? // declarado - esperado
+  totalsByMethod String? // JSON {CASH: n, TRANSFER: n, ...}
+  denominations  String? // JSON conteo de billetes/monedas (opcional)
+  closingNotes   String?
+  status         String    @default("OPEN") // OPEN | CLOSED | REVIEWED
+  reviewedById   Int?
+  reviewedAt     DateTime?
+  reviewNotes    String?
+
+  user         User          @relation("CashSessionUser", fields: [userId], references: [id])
+  reviewedBy   User?         @relation("CashSessionReviewer", fields: [reviewedById], references: [id])
+  organization Organization? @relation(fields: [organizationId], references: [id])
+  payments     Payment[]
+  transactions Transaction[]
+
+  @@index([userId, status])
+}
+
+// Solicitudes que requieren aprobación de un segundo usuario
+model ApprovalRequest {
+  id            Int       @id @default(autoincrement())
+  // VOID_PAYMENT | VOID_FEE | EDIT_FEE | DISCOUNT_FEE | HISTORICAL_PAYMENT | VOID_TRANSACTION
+  type          String
+  entityType    String // PAYMENT | FEE | TRANSACTION | STUDENT
+  entityId      Int?
+  payload       String // JSON con los cambios solicitados
+  summary       String // texto legible: "Anular recibo REC-MIN-2026-00012 ($150.000)"
+  reason        String // motivo obligatorio
+  status        String    @default("PENDING") // PENDING | APPROVED | REJECTED | CANCELLED | FAILED
+  requestedById Int
+  reviewedById  Int?
+  reviewedAt    DateTime?
+  reviewNotes   String?
+  resultError   String?
+  createdAt     DateTime  @default(now())
+
+  requestedBy User  @relation("ApprovalRequestedBy", fields: [requestedById], references: [id])
+  reviewedBy  User? @relation("ApprovalReviewedBy", fields: [reviewedById], references: [id])
+
+  @@index([status])
+}
+
+// Reclamo: "yo pagué y no aparece"
+model PaymentClaim {
+  id                 Int       @id @default(autoincrement())
+  claimNumber        String    @unique
+  studentId          Int
+  claimantName       String
+  claimantPhone      String?
+  claimantDocument   String?
+  claimedAmount      Float
+  claimedDate        DateTime?
+  claimedMethod      String?
+  claimedReference   String?
+  claimedReceiptInfo String? // nº de recibo en papel / talonario
+  receivedByName     String? // a quién dice que le entregó el dinero
+  description        String
+  // OPEN | INVESTIGATING | VALIDATED | REJECTED
+  status             String    @default("OPEN")
+  resolution         String?
+  resultingRequestId Int? // solicitud HISTORICAL_PAYMENT generada al validar
+  createdById        Int
+  assignedToId       Int?
+  resolvedById       Int?
+  resolvedAt         DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  student Student     @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  notes   ClaimNote[]
+
+  @@index([status])
+}
+
+model ClaimNote {
+  id          Int      @id @default(autoincrement())
+  claimId     Int
+  text        String
+  createdById Int
+  createdBy   String
+  createdAt   DateTime @default(now())
+
+  claim PaymentClaim @relation(fields: [claimId], references: [id], onDelete: Restrict)
+}
+
+// Archivos de soporte (fotos de transferencias, consignaciones, recibos en papel)
+model Attachment {
+  id           Int      @id @default(autoincrement())
+  // PAYMENT | CLAIM | TRANSACTION | APPROVAL | CASH_SESSION
+  entityType   String
+  entityId     Int
+  fileName     String
+  mimeType     String
+  size         Int
+  sha256       String
+  storagePath  String
+  uploadedById Int
+  createdAt    DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([sha256])
+}
+
+// Certificados emitidos (paz y salvo, estado de cuenta)
+model Certificate {
+  id               Int      @id @default(autoincrement())
+  number           String   @unique
+  verificationCode String   @unique
+  type             String // PAZ_Y_SALVO | ESTADO_CUENTA
+  studentId        Int
+  organizationId   Int
+  scope            String? // TOTAL | A_LA_FECHA
+  snapshot         String // JSON con los datos certificados
+  issuedById       Int
+  status           String   @default("VALID") // VALID | VOIDED
+  createdAt        DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+}
+
+// Consecutivos atómicos (recibos, reclamos, certificados). Nunca se reutilizan.
+model Sequence {
+  key   String @id
+  value Int    @default(0)
+}
+
+// Bitácora de auditoría — solo inserción, encadenada por hash
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  createdAt  DateTime @default(now())
+  userId     Int?
+  userName   String?
+  userRole   String?
+  action     String // CREATE | UPDATE | VOID | APPROVE | REJECT | LOGIN | LOGIN_FAILED | OPEN | CLOSE | PRINT | IMPORT ...
+  entityType String
+  entityId   Int?
+  summary    String
+  before     String? // JSON
+  after      String? // JSON
+  ip         String?
+  prevHash   String   @unique // impide bifurcaciones de la cadena
+  hash       String   @unique
+
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@index([createdAt])
 }
 
 model ExamGroup {
@@ -482,7 +729,7 @@ model Schedule {
 }
 
 model SchoolConfig {
-  id       Int    @id @default(autoincrement())
-  key      String @unique
-  value    String
+  id    Int    @id @default(autoincrement())
+  key   String @unique
+  value String
 }

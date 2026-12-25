@@ -46,49 +46,6 @@ export function useCreateFee() {
   });
 }
 
-export function useUpdateFeeStatus() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ feeId, status }: { feeId: number; status: string }) =>
-      api.patch(`/fees/${feeId}/status`, { status }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['fees'] });
-      qc.invalidateQueries({ queryKey: ['student'] });
-      qc.invalidateQueries({ queryKey: ['students'] });
-      qc.invalidateQueries({ queryKey: ['finance-summary'] });
-      qc.invalidateQueries({ queryKey: ['transactions'] });
-      qc.invalidateQueries({ queryKey: ['receipts'] });
-    },
-  });
-}
-
-export function useCreatePayment() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (data: { feeId: number; studentId: number; amount: number; method?: string; reference?: string }) =>
-      api.post<Payment>('/fees/payments', data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['fees'] });
-      qc.invalidateQueries({ queryKey: ['transactions'] });
-      qc.invalidateQueries({ queryKey: ['finance-summary'] });
-      qc.invalidateQueries({ queryKey: ['student'] });
-      qc.invalidateQueries({ queryKey: ['students'] });
-      qc.invalidateQueries({ queryKey: ['receipts'] });
-    },
-  });
-}
-
-export function usePayments(params?: { studentId?: number; feeId?: number }) {
-  const qs = new URLSearchParams();
-  if (params?.studentId) qs.set('studentId', String(params.studentId));
-  if (params?.feeId) qs.set('feeId', String(params.feeId));
-
-  return useQuery({
-    queryKey: ['payments', params],
-    queryFn: () => api.get<Payment[]>(`/fees/payments?${qs}`),
-  });
-}
-
 export function useFinanceSummary(organizationId?: number) {
   const qs = new URLSearchParams();
   if (organizationId) qs.set('organizationId', String(organizationId));
@@ -136,17 +93,5 @@ export function useUpdateFee() {
   });
 }
 
-export function useDeleteFee() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: number) => api.delete(`/fees/${id}`),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['fees'] });
-      qc.invalidateQueries({ queryKey: ['finance-summary'] });
-      qc.invalidateQueries({ queryKey: ['student'] });
-      qc.invalidateQueries({ queryKey: ['students'] });
-      qc.invalidateQueries({ queryKey: ['transactions'] });
-      qc.invalidateQueries({ queryKey: ['receipts'] });
-    },
-  });
-}
+
+// Cuotas y recibos no se eliminan: ver solicitudes de anulación en useFinanceOps.

@@ -1,0 +1,33 @@
+// Matriz de permisos financieros. Un solo lugar para decidir quién puede qué.
+//
+// CASHIER (cajero): solo cobra, abre/cierra SU caja y radica reclamos o solicitudes.
+// ACCOUNTANT (contador): lo del cajero + crear cuotas, egresos, ver reportes, revisar cierres.
+// ADMIN / SUPER_ADMIN: además aprueban solicitudes (anulaciones, descuentos, ediciones).
+
+export const ROLES = {
+  SUPER_ADMIN: 'SUPER_ADMIN',
+  ADMIN: 'ADMIN',
+  ACCOUNTANT: 'ACCOUNTANT',
+  CASHIER: 'CASHIER',
+} as const;
+
+export const PERM = {
+  /** Registrar pagos, abrir/cerrar su propia caja, consultar estado de cuenta */
+  FIN_COLLECT: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'CASHIER'],
+  /** Ver cartera, reportes financieros, transacciones */
+  FIN_VIEW: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT'],
+  /** Crear cuotas, egresos, gestionar reclamos, solicitar descuentos */
+  FIN_MANAGE: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT'],
+  /** Aprobar o rechazar solicitudes */
+  FIN_APPROVE: ['SUPER_ADMIN', 'ADMIN'],
+  /** Revisar cierres de caja de otros usuarios */
+  CASH_REVIEW: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT'],
+  /** Ver bitácora de auditoría */
+  AUDIT_VIEW: ['SUPER_ADMIN', 'ADMIN'],
+  /** Configurar recargos por mora y parámetros financieros */
+  FIN_CONFIG: ['SUPER_ADMIN', 'ADMIN'],
+} as const satisfies Record<string, readonly string[]>;
+
+export function can(role: string | undefined, perm: keyof typeof PERM): boolean {
+  return !!role && (PERM[perm] as readonly string[]).includes(role);
+}

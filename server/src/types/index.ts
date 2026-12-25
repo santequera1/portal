@@ -9,12 +9,12 @@ export interface AuthRequest extends Request {
   };
 }
 
-export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'TEACHER' | 'ACCOUNTANT' | 'STUDENT' | 'PARENT';
+export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'TEACHER' | 'ACCOUNTANT' | 'CASHIER' | 'STUDENT' | 'PARENT';
 
 export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'HALF_DAY' | 'HOLIDAY';
 
-export type FeeStatus = 'PAID' | 'PARTIAL' | 'PENDING' | 'OVERDUE';
+export type FeeStatus = 'PAID' | 'PARTIAL' | 'PENDING' | 'OVERDUE' | 'VOIDED';
 
 export type TransactionType = 'INCOME' | 'EXPENSE';
 
-export type PaymentMethod = 'CASH' | 'TRANSFER' | 'CHECK';
+export type PaymentMethod = 'CASH' | 'TRANSFER' | 'CARD' | 'CHECK' | 'BALANCE';

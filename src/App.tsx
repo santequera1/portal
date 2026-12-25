@@ -20,6 +20,12 @@ import Configuracion from "./pages/Configuracion";
 import Perfil from "./pages/Perfil";
 import Calendario from "./pages/Calendario";
 import NotFound from "./pages/NotFound";
+import Caja from "./pages/Caja";
+import Aprobaciones from "./pages/Aprobaciones";
+import Reclamos from "./pages/Reclamos";
+import Cartera from "./pages/Cartera";
+import Control from "./pages/Control";
+import Verificar from "./pages/Verificar";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -41,6 +47,9 @@ const App = () => (
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<Login />} />
+            {/* Pública: la abre el QR de recibos y certificados */}
+            <Route path="/verificar/:code" element={<Verificar />} />
+            <Route path="/verificar" element={<Verificar />} />
             <Route element={<ProtectedRoute />}>
               <Route path="/" element={<Index />} />
               <Route path="/estudiantes" element={<Estudiantes />} />
@@ -54,6 +63,11 @@ const App = () => (
               <Route path="/configuracion" element={<Configuracion />} />
               <Route path="/perfil" element={<Perfil />} />
               <Route path="/calendario" element={<Calendario />} />
+              <Route path="/caja" element={<Caja />} />
+              <Route path="/aprobaciones" element={<Aprobaciones />} />
+              <Route path="/reclamos" element={<Reclamos />} />
+              <Route path="/cartera" element={<Cartera />} />
+              <Route path="/control" element={<Control />} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>

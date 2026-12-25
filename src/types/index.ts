@@ -26,7 +26,7 @@ export interface User {
   active: boolean;
 }
 
-export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'TEACHER' | 'ACCOUNTANT' | 'STUDENT' | 'PARENT';
+export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'TEACHER' | 'ACCOUNTANT' | 'CASHIER' | 'STUDENT' | 'PARENT';
 
 export interface Student {
   id: number;
@@ -182,47 +182,219 @@ export interface Fee {
   id: number;
   studentId: number;
   feeTypeId: number;
+  /** Valor bruto */
   amount: number;
+  discount?: number;
+  discountReason?: string | null;
+  /** amount - discount */
+  netAmount?: number;
   dueDate: string;
+  description?: string | null;
+  /** Estado efectivo: incluye OVERDUE calculado por fecha */
   status: FeeStatus;
+  storedStatus?: FeeStatus;
+  source?: 'MANUAL' | 'IMPORT' | 'PLAN' | 'SURCHARGE';
   studentPaymentPlanId?: number;
   installmentNumber?: number;
-  student?: { id: number; name: string; admissionNo: string; class: ClassInfo; section: SectionInfo };
+  voidReason?: string | null;
+  student?: { id: number; name: string; lastName?: string; admissionNo: string; numeroIdentificacion?: string; class: ClassInfo; section: SectionInfo; organization?: Organization };
   feeType?: FeeType;
+  /** Pagos activos aplicados a esta cuota (amount = parte aplicada a la cuota) */
   payments?: Payment[];
   totalPaid?: number;
   balance?: number;
 }
 
-export type FeeStatus = 'PAID' | 'PARTIAL' | 'PENDING' | 'OVERDUE';
+export type FeeStatus = 'PAID' | 'PARTIAL' | 'PENDING' | 'OVERDUE' | 'VOIDED';
 
 export interface FeeType {
   id: number;
   name: string;
+  sortOrder?: number;
+}
+
+export type PaymentMethod = 'CASH' | 'TRANSFER' | 'CARD' | 'CHECK' | 'BALANCE';
+
+export interface PaymentAllocation {
+  id: number;
+  paymentId: number;
+  feeId: number | null;
+  amount: number;
+  fee?: Fee | null;
 }
 
 export interface Payment {
   id: number;
-  feeId: number;
   studentId: number;
+  organizationId?: number;
+  /** Total del pago (o, en payments de una cuota, la parte aplicada a esa cuota) */
   amount: number;
-  date: string;
-  method: string;
-  reference?: string;
+  totalPaymentAmount?: number;
+  method: PaymentMethod | string;
+  bank?: string | null;
+  reference?: string | null;
+  payerName?: string | null;
+  payerDocument?: string | null;
+  notes?: string | null;
+  paidAt: string;
+  /** Alias de paidAt (compatibilidad) */
+  date?: string;
+  source?: 'CASHIER' | 'HISTORICAL' | 'IMPORT' | 'BALANCE';
+  status: 'ACTIVE' | 'VOIDED';
+  receivedById?: number;
+  receivedBy?: { id: number; name: string };
+  cashSessionId?: number | null;
+  voidedAt?: string | null;
+  voidReason?: string | null;
+  allocations?: PaymentAllocation[];
   receipt?: Receipt;
+  student?: any;
+  attachments?: Attachment[];
 }
 
 export interface Receipt {
   id: number;
   receiptNumber: string;
+  verificationCode?: string;
   paymentId: number;
   studentId: number;
+  organizationId?: number;
   concept: string;
   amount: number;
   date: string;
-  notes?: string;
+  notes?: string | null;
+  status?: 'VALID' | 'VOIDED';
+  printCount?: number;
+  voidedAt?: string | null;
+  voidReason?: string | null;
   payment?: Payment;
   student?: any;
+}
+
+export interface Attachment {
+  id: number;
+  entityType: string;
+  entityId: number;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  sha256?: string;
+  createdAt?: string;
+  duplicateWarning?: string | null;
+}
+
+export interface CashSession {
+  id: number;
+  userId: number;
+  organizationId?: number | null;
+  openedAt: string;
+  openingAmount: number;
+  openingNotes?: string | null;
+  closedAt?: string | null;
+  expectedCash?: number | null;
+  declaredCash?: number | null;
+  difference?: number | null;
+  totalsByMethod?: Record<string, number> | string | null;
+  closingNotes?: string | null;
+  status: 'OPEN' | 'CLOSED' | 'REVIEWED';
+  reviewedAt?: string | null;
+  reviewNotes?: string | null;
+  user?: { id: number; name: string; role: string };
+  reviewedBy?: { id: number; name: string } | null;
+  organization?: Organization | null;
+  _count?: { payments: number };
+}
+
+export interface CashTotals {
+  byMethod: Record<string, number>;
+  paymentsCount: number;
+  voidedCount: number;
+  totalCollected: number;
+  cashIn: number;
+  cashExpenses: number;
+  expectedCash: number;
+}
+
+export type ApprovalType = 'VOID_PAYMENT' | 'VOID_FEE' | 'EDIT_FEE' | 'DISCOUNT_FEE' | 'HISTORICAL_PAYMENT' | 'VOID_TRANSACTION';
+
+export interface ApprovalRequest {
+  id: number;
+  type: ApprovalType;
+  typeLabel?: string;
+  entityType: string;
+  entityId: number | null;
+  payload: any;
+  summary: string;
+  reason: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'FAILED';
+  requestedById: number;
+  requestedBy?: { id: number; name: string; role: string };
+  reviewedBy?: { id: number; name: string } | null;
+  reviewedAt?: string | null;
+  reviewNotes?: string | null;
+  createdAt: string;
+  attachments?: Attachment[];
+}
+
+export interface PaymentClaim {
+  id: number;
+  claimNumber: string;
+  studentId: number;
+  claimantName: string;
+  claimantPhone?: string | null;
+  claimantDocument?: string | null;
+  claimedAmount: number;
+  claimedDate?: string | null;
+  claimedMethod?: string | null;
+  claimedReference?: string | null;
+  claimedReceiptInfo?: string | null;
+  receivedByName?: string | null;
+  description: string;
+  status: 'OPEN' | 'INVESTIGATING' | 'VALIDATED' | 'REJECTED';
+  resolution?: string | null;
+  resultingRequestId?: number | null;
+  createdAt: string;
+  resolvedAt?: string | null;
+  student?: any;
+  notes?: Array<{ id: number; text: string; createdBy: string; createdAt: string }>;
+  attachments?: Attachment[];
+  request?: ApprovalRequest | null;
+}
+
+export interface AuditLogEntry {
+  id: number;
+  createdAt: string;
+  userId?: number | null;
+  userName?: string | null;
+  userRole?: string | null;
+  action: string;
+  entityType: string;
+  entityId?: number | null;
+  summary: string;
+  before?: any;
+  after?: any;
+  ip?: string | null;
+  hash: string;
+}
+
+export interface Certificate {
+  id: number;
+  number: string;
+  verificationCode: string;
+  type: 'PAZ_Y_SALVO' | 'ESTADO_CUENTA';
+  studentId: number;
+  scope?: 'TOTAL' | 'A_LA_FECHA' | null;
+  snapshot: any;
+  status: 'VALID' | 'VOIDED';
+  createdAt: string;
+}
+
+export interface StudentStatement {
+  student: Student & { organization?: Organization; class?: ClassInfo; section?: SectionInfo };
+  asOf: string;
+  fees: Fee[];
+  payments: Payment[];
+  totals: { charged: number; discounts: number; paid: number; balance: number; dueToDate: number; notYetDue: number; credit: number };
 }
 
 export interface FinancialSummary {
@@ -283,6 +455,14 @@ export interface Transaction {
   date: string;
   category: string;
   status: string;
+  paymentMethod?: string | null;
+  bank?: string | null;
+  reference?: string | null;
+  personName?: string | null;
+  notes?: string | null;
+  paymentId?: number | null;
+  payment?: { id: number; receipt?: { id: number; receiptNumber: string } | null } | null;
+  voidReason?: string | null;
   organizationId?: number;
 }
 
