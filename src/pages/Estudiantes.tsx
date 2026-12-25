@@ -437,7 +437,8 @@ export default function Estudiantes() {
             description: `${fullName} ha sido actualizado exitosamente.`,
           });
         } else {
-          await createStudent.mutateAsync({ ...values, organizationId: selectedOrgId });
+          // La institucion la fija el servidor a partir del curso elegido
+          await createStudent.mutateAsync(values);
           const fullName = values.lastName ? `${values.name} ${values.lastName}` : values.name;
           toast({
             title: "Estudiante registrado",
@@ -1042,8 +1043,12 @@ export default function Estudiantes() {
                       <FormLabel>Curso *</FormLabel>
                       <Select
                         onValueChange={(v) => {
+                          const orgOf = (id: number) => classes.find((c) => c.id === id)?.organizationId;
+                          const changedOrg = orgOf(Number(field.value)) !== orgOf(Number(v));
                           field.onChange(Number(v));
                           form.setValue("sectionId", 0);
+                          // Las sedes son de cada institucion: al cambiar de institucion se elige de nuevo
+                          if (changedOrg) form.setValue("sedeId", 0);
                         }}
                         value={field.value ? String(field.value) : ""}
                       >

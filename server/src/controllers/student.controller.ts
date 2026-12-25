@@ -155,15 +155,47 @@ export async function getStudent(req: AuthRequest, res: Response) {
   }
 }
 
+/** Campos que el cliente nunca puede fijar: los calcula el servidor. */
+const SERVER_FIELDS = ['id', 'admissionNo', 'organizationId', 'balance', 'userId', 'createdAt', 'updatedAt'];
+
+function withoutServerFields(body: Record<string, any>) {
+  const data = { ...body };
+  for (const key of SERVER_FIELDS) delete data[key];
+  return data;
+}
+
+/**
+ * Ubicación del estudiante: la institución SIEMPRE sale del curso (no del selector del
+ * encabezado ni del cliente). Valida que la sección sea de ese curso y la sede de esa institución.
+ */
+async function resolvePlacement(classIdRaw: unknown, sectionIdRaw: unknown, sedeIdRaw: unknown) {
+  const classId = toInt(classIdRaw, 'curso');
+  const sectionId = toInt(sectionIdRaw, 'seccion');
+  const cls = await prisma.class.findUnique({ where: { id: classId }, include: { sections: { select: { id: true } } } });
+  if (!cls) throw new HttpError(400, 'El curso seleccionado no existe');
+  if (!cls.sections.some(s => s.id === sectionId)) throw new HttpError(400, 'La seccion seleccionada no pertenece a ese curso');
+
+  const sedeNum = sedeIdRaw === undefined || sedeIdRaw === null || sedeIdRaw === '' ? 0 : toInt(sedeIdRaw, 'sede');
+  let sedeId: number | null = null;
+  if (sedeNum > 0) {
+    const sede = await prisma.sede.findUnique({ where: { id: sedeNum } });
+    if (!sede) throw new HttpError(400, 'La sede seleccionada no existe');
+    if (sede.organizationId !== cls.organizationId) throw new HttpError(400, 'La sede seleccionada no pertenece a la institucion del curso. Elija una sede de esa institucion.');
+    sedeId = sedeNum;
+  }
+  return { classId, sectionId, sedeId, organizationId: cls.organizationId };
+}
+
 export async function createStudent(req: AuthRequest, res: Response) {
   try {
     // Validate required fields
     if (!req.body.classId || !req.body.sectionId) {
       return res.status(400).json({ error: 'Clase y sección son campos requeridos' });
     }
+    const placement = await resolvePlacement(req.body.classId, req.body.sectionId, req.body.sedeId);
 
     const admissionNo = await generateAdmissionNo();
-    const data = { ...req.body, admissionNo };
+    const data: Record<string, any> = { ...withoutServerFields(req.body), admissionNo };
 
     // Convert date strings to Date objects, remove empty strings
     data.dateOfBirth = data.dateOfBirth ? new Date(data.dateOfBirth) : null;
@@ -178,19 +210,16 @@ export async function createStudent(req: AuthRequest, res: Response) {
       }
     }
 
-    // Ensure classId and sectionId are integers
-    data.classId = parseInt(data.classId);
-    data.sectionId = parseInt(data.sectionId);
-    if (data.organizationId) data.organizationId = parseInt(data.organizationId);
-    if (data.sedeId) data.sedeId = parseInt(data.sedeId);
+    Object.assign(data, placement);
 
     const student = await prisma.student.create({
-      data,
+      data: data as any,
       include: { class: true, section: true },
     });
 
     res.status(201).json(student);
   } catch (error: any) {
+    if (error instanceof HttpError) return sendError(res, error, 'Error al crear estudiante');
     console.error('Error al crear estudiante:', error);
 
     // Handle Prisma foreign key constraint errors
@@ -220,8 +249,8 @@ export async function createStudent(req: AuthRequest, res: Response) {
 
 export async function updateStudent(req: AuthRequest, res: Response) {
   try {
-    const { id } = req.params;
-    const data = { ...req.body };
+    const id = toInt(req.params.id);
+    const data = withoutServerFields(req.body);
 
     // Convert date strings to Date objects, remove empty strings
     data.dateOfBirth = data.dateOfBirth ? new Date(data.dateOfBirth) : null;
@@ -233,15 +262,27 @@ export async function updateStudent(req: AuthRequest, res: Response) {
       if (data[key] === '') data[key] = null;
     }
 
+    // Si cambia curso, seccion o sede, se recalcula la ubicacion (institucion incluida)
+    if ('classId' in data || 'sectionId' in data || 'sedeId' in data) {
+      const current = await prisma.student.findUnique({ where: { id }, select: { classId: true, sectionId: true, sedeId: true } });
+      if (!current) throw new HttpError(404, 'Estudiante no encontrado');
+      const placement = await resolvePlacement(
+        'classId' in data ? data.classId : current.classId,
+        'sectionId' in data ? data.sectionId : current.sectionId,
+        'sedeId' in data ? data.sedeId : current.sedeId,
+      );
+      Object.assign(data, placement);
+    }
+
     const student = await prisma.student.update({
-      where: { id: parseInt(id) },
+      where: { id },
       data,
       include: { class: true, section: true },
     });
 
     res.json(student);
   } catch (error) {
-    res.status(500).json({ error: 'Error al actualizar estudiante' });
+    sendError(res, error, 'Error al actualizar estudiante');
   }
 }
 
