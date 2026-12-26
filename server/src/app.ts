@@ -27,6 +27,8 @@ import { attachmentRouter } from './routes/attachment.routes';
 import { auditRouter } from './routes/audit.routes';
 import { financeReportRouter } from './routes/financeReport.routes';
 import { publicRouter } from './routes/public.routes';
+import { enrollmentRouter } from './routes/enrollment.routes';
+import { applicationRouter } from './routes/application.routes';
 import { errorHandler } from './middleware/errorHandler';
 
 const app = express();
@@ -62,6 +64,8 @@ app.use('/api/cash', cashRouter);
 app.use('/api/approvals', approvalRouter);
 app.use('/api/claims', claimRouter);
 app.use('/api/attachments', attachmentRouter);
+app.use('/api/enrollments', enrollmentRouter);
+app.use('/api/applications', applicationRouter);
 app.use('/api/audit', auditRouter);
 app.use('/api/finance-reports', financeReportRouter);
 app.use('/api/public', publicRouter);

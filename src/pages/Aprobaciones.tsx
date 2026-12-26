@@ -60,6 +60,7 @@ const TYPE_LABEL: Record<ApprovalType, string> = {
   DISCOUNT_FEE: "Aplicar descuento",
   HISTORICAL_PAYMENT: "Registrar pago histórico",
   VOID_TRANSACTION: "Anular ingreso / egreso",
+  VOID_ENROLLMENT: "Anular matrícula",
 };
 
 const TYPE_STYLE: Record<ApprovalType, string> = {
@@ -69,6 +70,7 @@ const TYPE_STYLE: Record<ApprovalType, string> = {
   EDIT_FEE: "bg-primary/10 text-primary border-primary/20",
   DISCOUNT_FEE: "bg-warning/10 text-warning border-warning/20",
   HISTORICAL_PAYMENT: "bg-success/10 text-success border-success/20",
+  VOID_ENROLLMENT: "bg-destructive/10 text-destructive border-destructive/20",
 };
 
 const PAY_METHODS = ["CASH", "TRANSFER", "CARD", "CHECK"] as const;
@@ -111,6 +113,8 @@ function consequenceOf(r: ApprovalRequest): string {
     }
     case "VOID_TRANSACTION":
       return "El ingreso/egreso quedará ANULADO y dejará de contar en los reportes financieros.";
+    case "VOID_ENROLLMENT":
+      return "La matrícula quedará ANULADA junto con sus cobros sin pagar. Si cerró una matrícula anterior, esa vuelve a quedar activa. Si venía de una inscripción en línea, la solicitud vuelve a «lista para matricular».";
     default:
       return "La solicitud se ejecutará de inmediato.";
   }
@@ -293,6 +297,8 @@ function PayloadDetails({ r }: { r: ApprovalRequest }) {
       return <p className="text-xs text-muted-foreground">Cuota #{(r.payload as VoidFeePayload).feeId}</p>;
     case "VOID_TRANSACTION":
       return <p className="text-xs text-muted-foreground">Transacción #{(r.payload as VoidTransactionPayload).transactionId}</p>;
+    case "VOID_ENROLLMENT":
+      return <p className="text-xs text-muted-foreground">Matrícula #{(r.payload as { enrollmentId?: number }).enrollmentId}</p>;
     case "EDIT_FEE": {
       const c = (r.payload as EditFeePayload).changes || {};
       return (

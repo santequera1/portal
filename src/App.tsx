@@ -26,6 +26,9 @@ import Reclamos from "./pages/Reclamos";
 import Cartera from "./pages/Cartera";
 import Control from "./pages/Control";
 import Verificar from "./pages/Verificar";
+import Matriculas from "./pages/Matriculas";
+import Solicitudes from "./pages/Solicitudes";
+import Inscripcion from "./pages/Inscripcion";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -50,6 +53,9 @@ const App = () => (
             {/* Pública: la abre el QR de recibos y certificados */}
             <Route path="/verificar/:code" element={<Verificar />} />
             <Route path="/verificar" element={<Verificar />} />
+            {/* Pública: inscripción en línea y consulta del estado */}
+            <Route path="/inscripcion" element={<Inscripcion />} />
+            <Route path="/inscripcion/estado" element={<Inscripcion />} />
             <Route element={<ProtectedRoute />}>
               <Route path="/" element={<Index />} />
               <Route path="/estudiantes" element={<Estudiantes />} />
@@ -68,6 +74,8 @@ const App = () => (
               <Route path="/reclamos" element={<Reclamos />} />
               <Route path="/cartera" element={<Cartera />} />
               <Route path="/control" element={<Control />} />
+              <Route path="/matriculas" element={<Matriculas />} />
+              <Route path="/solicitudes" element={<Solicitudes />} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>

@@ -80,6 +80,7 @@ const ROLES: { value: UserRole; label: string }[] = [
   { value: "TEACHER", label: "Docente" },
   { value: "ACCOUNTANT", label: "Contador" },
   { value: "CASHIER", label: "Cajero" },
+  { value: "ASSISTANT", label: "Asistente administrativo" },
   { value: "STUDENT", label: "Estudiante" },
   { value: "PARENT", label: "Acudiente" },
 ];

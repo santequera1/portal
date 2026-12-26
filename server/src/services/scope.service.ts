@@ -2,13 +2,13 @@ import prisma from '../config/database';
 
 /**
  * Alcance: a qué estudiantes llega quien hace la petición. Se decide SIEMPRE en el servidor.
- *  - Administración, contabilidad y caja: todos.
+ *  - Administración, contabilidad, caja y asistente administrativo: todos.
  *  - Docente: solo los estudiantes de los grupos (secciones) que tiene asignados.
  *  - Cualquier otro rol: ninguno (estudiantes y acudientes tendrán su propio portal).
  */
 export type StudentScope = { all: true } | { all: false; sectionIds: number[] };
 
-const FULL_ACCESS = ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'CASHIER'];
+const FULL_ACCESS = ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'CASHIER', 'ASSISTANT'];
 
 export async function studentScopeOf(user: { id: number; role: string } | undefined): Promise<StudentScope> {
   if (!user) return { all: false, sectionIds: [] };

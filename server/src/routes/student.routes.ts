@@ -9,8 +9,8 @@ const router = Router();
 
 router.get('/', authenticate, requirePerm('STUDENTS_VIEW'), getStudents);
 router.get('/:id', authenticate, requirePerm('STUDENTS_VIEW'), getStudent);
-router.post('/', authenticate, requireRole('SUPER_ADMIN', 'ADMIN'), validate(createStudentSchema), createStudent);
-router.put('/:id', authenticate, requireRole('SUPER_ADMIN', 'ADMIN'), validate(updateStudentSchema), updateStudent);
+router.post('/', authenticate, requirePerm('STUDENTS_EDIT'), validate(createStudentSchema), createStudent);
+router.put('/:id', authenticate, requirePerm('STUDENTS_EDIT'), validate(updateStudentSchema), updateStudent);
 router.delete('/:id', authenticate, requireRole('SUPER_ADMIN', 'ADMIN'), deleteStudent);
 router.post('/pay-with-balance', authenticate, requirePerm('FIN_COLLECT'), payFeeWithBalance);
 router.post('/:id/balance', authenticate, requirePerm('FIN_COLLECT'), addStudentBalance);

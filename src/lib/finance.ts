@@ -6,8 +6,12 @@ export const formatCOP = (value: number | null | undefined) =>
     Math.round(value || 0),
   );
 
+/** Las fechas sin hora (vencimientos, nacimientos) se guardan a las 00:00 UTC: se muestran en UTC para no correrse un día en Colombia */
+const isDateOnly = (d: string | Date) =>
+  typeof d === "string" ? /^\d{4}-\d{2}-\d{2}(T00:00:00(\.000)?Z)?$/.test(d) : d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0;
+
 export const formatDate = (d: string | Date | null | undefined, opts: Intl.DateTimeFormatOptions = { year: "numeric", month: "short", day: "numeric" }) =>
-  d ? new Date(d).toLocaleDateString("es-CO", opts) : "—";
+  d ? new Date(d).toLocaleDateString("es-CO", isDateOnly(d) ? { timeZone: "UTC", ...opts } : opts) : "—";
 
 export const formatDateTime = (d: string | Date | null | undefined) =>
   d ? new Date(d).toLocaleString("es-CO", { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
@@ -57,6 +61,7 @@ export const ROLE_LABEL: Record<string, string> = {
   ADMIN: "Administrador",
   ACCOUNTANT: "Contador",
   CASHIER: "Cajero",
+  ASSISTANT: "Asistente administrativo",
   TEACHER: "Profesor",
   STUDENT: "Estudiante",
   PARENT: "Acudiente",
@@ -71,8 +76,13 @@ const PERM = {
   CASH_REVIEW: ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT"],
   AUDIT_VIEW: ["SUPER_ADMIN", "ADMIN"],
   FIN_CONFIG: ["SUPER_ADMIN", "ADMIN"],
-  STAFF_AREA: ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT", "CASHIER", "TEACHER"],
-  STUDENTS_VIEW: ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT", "CASHIER", "TEACHER"],
+  STAFF_AREA: ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT", "CASHIER", "TEACHER", "ASSISTANT"],
+  STUDENTS_VIEW: ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT", "CASHIER", "TEACHER", "ASSISTANT"],
+  STUDENTS_EDIT: ["SUPER_ADMIN", "ADMIN", "ASSISTANT"],
+  ENROLL: ["SUPER_ADMIN", "ADMIN", "ASSISTANT"],
+  ENROLL_MANAGE: ["SUPER_ADMIN", "ADMIN"],
+  APPLICATIONS_REVIEW: ["SUPER_ADMIN", "ADMIN", "ASSISTANT"],
+  APPLICATIONS_CONFIG: ["SUPER_ADMIN", "ADMIN"],
   ACADEMIC_VIEW: ["SUPER_ADMIN", "ADMIN", "TEACHER"],
   STAFF_DIRECTORY: ["SUPER_ADMIN", "ADMIN"],
 } as const;

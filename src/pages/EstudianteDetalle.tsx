@@ -38,12 +38,16 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { useStudentPlan, usePaymentPlans, useAssignPlanToStudent } from '@/hooks/usePaymentPlans';
-import { ArrowLeft, Pencil, Banknote, Loader2, Calendar, DollarSign, Percent, AlertCircle, Clock, FileText, Printer, Receipt as ReceiptIcon, ChevronDown, ChevronUp, CreditCard, Ban } from 'lucide-react';
+import { GraduationCap, Eye, ArrowLeft, Pencil, Banknote, Loader2, Calendar, DollarSign, Percent, AlertCircle, Clock, FileText, Printer, Receipt as ReceiptIcon, ChevronDown, ChevronUp, CreditCard, Ban } from 'lucide-react';
 import { ReasonDialog } from '@/components/finance/ReasonDialog';
 import { ReceiptDialog } from '@/components/finance/ReceiptDialog';
 import { StatementPanel } from '@/components/finance/StatementPanel';
 import { useRequestVoidFee, useRequestDiscount, useRequestVoidPayment } from '@/hooks/useFinanceOps';
-import { can } from '@/lib/finance';
+import { can, formatDate } from '@/lib/finance';
+import { MatricularDialog } from '@/components/enrollment/MatricularDialog';
+import { useStudentEnrollments } from '@/hooks/useEnrollments';
+import { useStudentDocuments } from '@/hooks/useApplications';
+import { DOC_STATUS, ENROLLMENT_STATUS, openStudentDocument, placementLabel } from '@/lib/enrollment';
 import type { PaymentFrequency, Fee } from '@/types';
 import { Progress } from '@/components/ui/progress';
 import {
@@ -64,7 +68,22 @@ export default function EstudianteDetalle() {
   // Docentes no ven finanzas; cajero, contador y administradores si
   const canCollect = can(user?.role, 'FIN_COLLECT');
   const canAcademic = can(user?.role, 'ACADEMIC_VIEW');
+  const canEnroll = can(user?.role, 'ENROLL');
+  const canSeeDocs = can(user?.role, 'APPLICATIONS_REVIEW');
+  const [enrollOpen, setEnrollOpen] = useState(false);
   const { data: student, isLoading } = useStudent(id ? parseInt(id) : null);
+  const { data: enrollments } = useStudentEnrollments(id ? parseInt(id) : null);
+  const { data: studentDocs } = useStudentDocuments(id ? parseInt(id) : null, canSeeDocs);
+  const viewDoc = async (docId: number) => {
+    const w = window.open('', '_blank');
+    try {
+      const url = await openStudentDocument(docId);
+      if (w) w.location.href = url; else window.location.href = url;
+    } catch (e: any) {
+      w?.close();
+      toast({ title: 'No se pudo abrir el documento', description: e.message, variant: 'destructive' });
+    }
+  };
   const { data: feesData } = useFees({ studentId: id ? parseInt(id) : undefined }, canCollect && !!id);
   const { data: studentPlan } = useStudentPlan(canCollect && id ? parseInt(id) : undefined);
   const { data: paymentPlans } = usePaymentPlans(canCollect);
@@ -235,6 +254,12 @@ export default function EstudianteDetalle() {
             </div>
           </div>
           <div className="flex gap-2">
+            {canEnroll && (
+              <Button variant="outline" onClick={() => setEnrollOpen(true)}>
+                <GraduationCap className="w-4 h-4 mr-2" />
+                Matricular
+              </Button>
+            )}
             {showFinance && (<>
             <Button
               onClick={() => navigate(`/caja?studentId=${student.id}`)}
@@ -260,6 +285,7 @@ export default function EstudianteDetalle() {
         <Tabs defaultValue="personal" className="space-y-4">
           <TabsList className="bg-muted/50">
             <TabsTrigger value="personal">Información Personal</TabsTrigger>
+            <TabsTrigger value="matriculas">Matrículas{canSeeDocs && studentDocs?.length ? ' y documentos' : ''}</TabsTrigger>
             {showFinance && <TabsTrigger value="finanzas">Finanzas</TabsTrigger>}
             {canAcademic && <TabsTrigger value="academico">Académico</TabsTrigger>}
           </TabsList>
@@ -274,7 +300,7 @@ export default function EstudianteDetalle() {
                   <div className="space-y-2">
                     <InfoRow label="Género" value={student.gender} />
                     <InfoRow label="Fecha de Nacimiento"
-                      value={student.dateOfBirth ? new Date(student.dateOfBirth).toLocaleDateString("es-CO") : "-"}
+                      value={student.dateOfBirth ? formatDate(student.dateOfBirth) : "-"}
                     />
                     <InfoRow label="Tipo Sangre" value={student.bloodGroup || "-"} />
                     <InfoRow label="Email" value={student.email || "-"} />
@@ -290,7 +316,7 @@ export default function EstudianteDetalle() {
                     <InfoRow label="Tipo ID" value={student.tipoIdentificacion || "-"} />
                     <InfoRow label="Número ID" value={student.numeroIdentificacion || "-"} />
                     <InfoRow label="Fecha Expedición"
-                      value={student.fechaExpedicion ? new Date(student.fechaExpedicion).toLocaleDateString("es-CO") : "-"}
+                      value={student.fechaExpedicion ? formatDate(student.fechaExpedicion) : "-"}
                     />
                   </div>
                 </div>
@@ -319,6 +345,55 @@ export default function EstudianteDetalle() {
                 </div>
               </div>
             </div>
+          </TabsContent>
+
+          {/* Tab: Matrículas */}
+          <TabsContent value="matriculas" className="space-y-4">
+            <div className="bg-card rounded-xl border border-border p-6 shadow-card space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-semibold">Historial de matrículas</h3>
+                {canEnroll && <Button size="sm" variant="outline" onClick={() => setEnrollOpen(true)}><GraduationCap className="w-4 h-4 mr-1.5" />Matricular</Button>}
+              </div>
+              {!enrollments ? <Skeleton className="h-16" /> : enrollments.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Sin matrículas registradas.</p>
+              ) : (
+                <ol className="relative border-l pl-5 space-y-4">
+                  {enrollments.map(e => (
+                    <li key={e.id}>
+                      <span className={`absolute -left-[5px] mt-1.5 h-2.5 w-2.5 rounded-full ${e.status === 'ACTIVA' ? 'bg-success' : 'bg-muted-foreground/40'}`} />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium">{e.session?.name}</span>
+                        <span className="text-sm">{placementLabel(e)}</span>
+                        <Badge variant="outline" className={ENROLLMENT_STATUS[e.status].className}>{ENROLLMENT_STATUS[e.status].label}</Badge>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {e.number || 'Histórica (2026)'} · {e.organization?.name} · desde {formatDate(e.enrolledAt)}{e.endedAt ? ` hasta ${formatDate(e.endedAt)}` : ''}
+                      </p>
+                      {e.endReason && e.status !== 'ACTIVA' && <p className="text-xs text-muted-foreground">{e.endReason}</p>}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+            {canSeeDocs && (studentDocs?.length || 0) > 0 && (
+              <div className="bg-card rounded-xl border border-border p-6 shadow-card space-y-3">
+                <h3 className="text-lg font-semibold">Documentos</h3>
+                <div className="divide-y rounded-lg border">
+                  {studentDocs!.filter(d => !['REEMPLAZADO', 'RETIRADO'].includes(d.status)).map(d => (
+                    <div key={d.id} className="flex items-center justify-between gap-3 p-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium">{d.requirementName}</p>
+                        <p className="text-xs text-muted-foreground truncate">{d.fileName} · versión {d.version} · {formatDate(d.createdAt)}</p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Badge variant="outline" className={DOC_STATUS[d.status].className}>{DOC_STATUS[d.status].label}</Badge>
+                        <Button size="sm" variant="ghost" onClick={() => viewDoc(d.id)} aria-label="Ver documento"><Eye className="w-4 h-4" /></Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </TabsContent>
 
           {/* Tab: Finanzas */}
@@ -1066,6 +1141,13 @@ export default function EstudianteDetalle() {
           }
         }}
       />
+      {canEnroll && (
+        <MatricularDialog
+          open={enrollOpen}
+          onOpenChange={setEnrollOpen}
+          preset={{ studentId: student.id, studentLabel: `${student.name} ${student.lastName || ''}`.trim(), organizationId: (student as any).organizationId ?? null }}
+        />
+      )}
     </MainLayout>
   );
 }

@@ -22,6 +22,11 @@ model Organization {
   schedules    Schedule[]
   payments     Payment[]
   cashSessions CashSession[]
+  enrollments  Enrollment[]
+  applications Application[]
+
+  // Inscripción en línea abierta al público (se abre desde Solicitudes)
+  registrationOpen Boolean @default(false)
 }
 
 model Sede {
@@ -68,9 +73,15 @@ model AcademicSession {
   isActive  Boolean  @default(false)
   createdAt DateTime @default(now())
 
-  classes    Class[]
-  feeGroups  FeeGroup[]
-  examGroups ExamGroup[]
+  // Periodo de matrícula de UNA institución: "2027" (ANUAL) o "2027-1" (SEMESTRAL).
+  // El periodo antiguo "2024-2025" no tiene institución y solo agrupa los cursos.
+  organizationId Int?
+  type           String @default("ANUAL") // ANUAL | SEMESTRAL
+
+  classes     Class[]
+  feeGroups   FeeGroup[]
+  examGroups  ExamGroup[]
+  enrollments Enrollment[]
 }
 
 model Class {
@@ -81,6 +92,9 @@ model Class {
   category       String   @default("REGULAR")
   organizationId Int?
   createdAt      DateTime @default(now())
+  // ANUAL: grados de Minerva. SEMESTRAL: Ciclo V y VI de Minerva y los programas de Fundisalud
+  periodType     String   @default("ANUAL")
+  totalSemesters Int? // solo programas por semestres
 
   session            AcademicSession     @relation(fields: [sessionId], references: [id])
   organization       Organization?       @relation(fields: [organizationId], references: [id])
@@ -90,6 +104,7 @@ model Class {
   teacherAssignments TeacherAssignment[]
   exams              Exam[]
   schedules          Schedule[]
+  enrollments        Enrollment[]
 }
 
 model Section {
@@ -103,6 +118,7 @@ model Section {
   teacherAssignments TeacherAssignment[]
   attendances        Attendance[]
   schedules          Schedule[]
+  enrollments        Enrollment[]
 }
 
 model Subject {
@@ -216,6 +232,7 @@ model Student {
   receipts     Receipt[]
   claims       PaymentClaim[]
   certificates Certificate[]
+  enrollments  Enrollment[]
 }
 
 model StaffMember {
@@ -331,6 +348,7 @@ model StudentPaymentPlan {
   // Override values (if student has custom pricing)
   customTuition  Float?
   customDiscount Float?
+  enrollmentId   Int? // matrícula que originó este plan
 
   // Status
   active    Boolean   @default(true)
@@ -343,7 +361,7 @@ model StudentPaymentPlan {
   student     Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
   paymentPlan PaymentPlan @relation(fields: [paymentPlanId], references: [id])
 
-  @@unique([studentId, paymentPlanId, active])
+  @@index([studentId, active])
 }
 
 // ============================================================
@@ -368,6 +386,7 @@ model Fee {
   source               String    @default("MANUAL") // MANUAL | IMPORT | PLAN | SURCHARGE
   studentPaymentPlanId Int?
   installmentNumber    Int?
+  enrollmentId         Int? // matrícula a la que pertenece el cobro (cartera por periodo)
   createdById          Int?
   voidedAt             DateTime?
   voidedById           Int?
@@ -381,6 +400,7 @@ model Fee {
 
   @@index([studentId])
   @@index([status, dueDate])
+  @@index([enrollmentId])
 }
 
 // Un pago = un recibo. Puede repartirse entre varias cuotas.
@@ -732,4 +752,180 @@ model SchoolConfig {
   id    Int    @id @default(autoincrement())
   key   String @unique
   value String
+}
+
+// ============================================================
+// MATRÍCULA POR PERIODO
+// El estudiante guarda su identidad; lo que cursa en cada periodo
+// vive aquí. Student.classId/sectionId/semester quedan como copia
+// de la matrícula vigente para no romper las pantallas existentes.
+// ============================================================
+model Enrollment {
+  id                   Int       @id @default(autoincrement())
+  number               String?   @unique // MAT-MIN-2027-00001 (vacío en las históricas)
+  studentId            Int
+  organizationId       Int
+  sedeId               Int?
+  academicSessionId    Int
+  classId              Int
+  sectionId            Int
+  semester             Int? // solo programas por semestres
+  // ACTIVA | APROBADA | REPROBADA | RETIRADA | GRADUADA | ANULADA
+  status               String    @default("ACTIVA")
+  source               String    @default("MANUAL") // MANUAL | INSCRIPCION | HISTORICO
+  applicationId        Int?
+  promotedFromId       Int? // matrícula anterior (historial)
+  studentPaymentPlanId Int?
+  enrolledAt           DateTime  @default(now())
+  enrolledById         Int?
+  endedAt              DateTime?
+  endReason            String?
+  notes                String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  student      Student         @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  organization Organization    @relation(fields: [organizationId], references: [id])
+  session      AcademicSession @relation(fields: [academicSessionId], references: [id])
+  class        Class           @relation(fields: [classId], references: [id])
+  section      Section         @relation(fields: [sectionId], references: [id])
+
+  @@index([studentId])
+  @@index([academicSessionId, classId, status])
+}
+
+// ============================================================
+// INSCRIPCIÓN EN LÍNEA
+// El aspirante no crea cuenta: recibe un número y un código para
+// consultar su solicitud y subir documentos. El asistente revisa.
+// ============================================================
+
+// Qué documentos pide cada institución (se configura en Solicitudes)
+model DocumentRequirement {
+  id             Int      @id @default(autoincrement())
+  organizationId Int
+  code           String // DOC_IDENTIDAD, FOTO, CERT_EPS...
+  name           String
+  description    String?
+  required       Boolean  @default(true)
+  appliesTo      String   @default("ALL") // ALL | MINOR | ADULT
+  sortOrder      Int      @default(99)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, code])
+}
+
+// Textos legales con versión. Una versión publicada no se edita: se crea otra.
+model LegalVersion {
+  id             Int      @id @default(autoincrement())
+  organizationId Int?
+  type           String   @default("DATOS") // DATOS
+  version        String
+  title          String
+  text           String
+  createdById    Int?
+  createdAt      DateTime @default(now())
+
+  acceptances LegalAcceptance[]
+
+  @@unique([organizationId, type, version])
+}
+
+// Una aceptación nunca se modifica ni se borra
+model LegalAcceptance {
+  id             Int      @id @default(autoincrement())
+  legalVersionId Int
+  applicationId  Int?
+  acceptedName   String
+  acceptedDoc    String
+  onBehalf       String // SELF | MINOR (el acudiente autoriza por el menor)
+  ip             String?
+  userAgent      String?
+  createdAt      DateTime @default(now())
+
+  legalVersion LegalVersion @relation(fields: [legalVersionId], references: [id], onDelete: Restrict)
+  application  Application? @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+}
+
+model Application {
+  id                Int    @id @default(autoincrement())
+  number            String @unique // INS-MIN-2027-00001
+  accessHash        String // sha256 del código que se entrega al aspirante
+  organizationId    Int
+  sedeId            Int?
+  targetClassId     Int
+  academicSessionId Int?
+  semester          Int?
+
+  // Estudiante
+  firstName String
+  lastName  String
+  docType   String
+  docNumber String
+  birthDate DateTime?
+  gender    String?
+  phone     String?
+  email     String?
+  isMinor   Boolean   @default(false)
+
+  // Acudiente (obligatorio si es menor)
+  guardianName         String?
+  guardianDocType      String?
+  guardianDoc          String?
+  guardianPhone        String?
+  guardianEmail        String?
+  guardianRelationship String?
+
+  data String @default("{}") // JSON: dirección, EPS, lugar de nacimiento...
+
+  // BORRADOR | ENVIADA | REQUIERE_CORRECCION | APROBADA | MATRICULADA | RECHAZADA | CANCELADA
+  status         String    @default("BORRADOR")
+  source         String    @default("WEB") // WEB | SEDE
+  correctionNote String?
+  decisionReason String?
+  reviewerId     Int?
+  submittedAt    DateTime?
+  decidedAt      DateTime?
+  studentId      Int?
+  enrollmentId   Int?
+  createdIp      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization      @relation(fields: [organizationId], references: [id])
+  documents    StudentDocument[]
+  acceptances  LegalAcceptance[]
+
+  @@index([status, organizationId])
+  @@index([docNumber])
+}
+
+// Documento subido (versionado: uno rechazado se reemplaza y el anterior se conserva)
+model StudentDocument {
+  id              Int       @id @default(autoincrement())
+  applicationId   Int?
+  studentId       Int?
+  requirementCode String
+  requirementName String
+  version         Int       @default(1)
+  // EN_REVISION | APROBADO | RECHAZADO | REEMPLAZADO | RETIRADO
+  status          String    @default("EN_REVISION")
+  fileName        String
+  mimeType        String
+  size            Int
+  sha256          String
+  storagePath     String
+  rejectionCode   String?
+  rejectionNote   String?
+  reviewedById    Int?
+  reviewedAt      DateTime?
+  uploadedById    Int? // null = lo subió el aspirante
+  createdAt       DateTime  @default(now())
+
+  application Application? @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+
+  @@index([applicationId, requirementCode])
+  @@index([studentId])
+  @@index([status, createdAt])
 }

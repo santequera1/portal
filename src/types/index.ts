@@ -26,7 +26,7 @@ export interface User {
   active: boolean;
 }
 
-export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'TEACHER' | 'ACCOUNTANT' | 'CASHIER' | 'STUDENT' | 'PARENT';
+export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'TEACHER' | 'ACCOUNTANT' | 'CASHIER' | 'ASSISTANT' | 'STUDENT' | 'PARENT';
 
 export interface Student {
   id: number;
@@ -315,7 +315,7 @@ export interface CashTotals {
   expectedCash: number;
 }
 
-export type ApprovalType = 'VOID_PAYMENT' | 'VOID_FEE' | 'EDIT_FEE' | 'DISCOUNT_FEE' | 'HISTORICAL_PAYMENT' | 'VOID_TRANSACTION';
+export type ApprovalType = 'VOID_PAYMENT' | 'VOID_FEE' | 'EDIT_FEE' | 'DISCOUNT_FEE' | 'HISTORICAL_PAYMENT' | 'VOID_TRANSACTION' | 'VOID_ENROLLMENT';
 
 export interface ApprovalRequest {
   id: number;

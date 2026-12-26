@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -99,10 +99,11 @@ export default function Login() {
               )}
             </Button>
           </form>
-          <div className="mt-6 p-3 bg-muted/50 rounded-lg">
-            <p className="text-xs text-muted-foreground text-center">
-              Demo: admin@minerva.edu.co / admin123
-            </p>
+          <div className="mt-6 p-3 bg-muted/50 rounded-lg text-center text-sm">
+            <p className="text-muted-foreground">¿Quiere estudiar con nosotros?</p>
+            <Link to="/inscripcion" className="font-medium text-primary underline">Inscripción en línea</Link>
+            <span className="text-muted-foreground"> · </span>
+            <Link to="/inscripcion/estado" className="font-medium text-primary underline">Consultar mi solicitud</Link>
           </div>
         </CardContent>
       </Card>

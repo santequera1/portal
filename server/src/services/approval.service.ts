@@ -6,8 +6,9 @@ import {
   Tx, withTx, voidPayment, voidFee, editFee, voidTransaction, registerPayment, feeNet, feePaid,
   PAYMENT_METHODS, PaymentMethod, findDuplicateReference,
 } from './finance.service';
+import { describeVoidEnrollment, voidEnrollment } from './enrollment.service';
 
-export const APPROVAL_TYPES = ['VOID_PAYMENT', 'VOID_FEE', 'EDIT_FEE', 'DISCOUNT_FEE', 'HISTORICAL_PAYMENT', 'VOID_TRANSACTION'] as const;
+export const APPROVAL_TYPES = ['VOID_PAYMENT', 'VOID_FEE', 'EDIT_FEE', 'DISCOUNT_FEE', 'HISTORICAL_PAYMENT', 'VOID_TRANSACTION', 'VOID_ENROLLMENT'] as const;
 export type ApprovalType = (typeof APPROVAL_TYPES)[number];
 
 export const APPROVAL_LABEL: Record<ApprovalType, string> = {
@@ -17,6 +18,7 @@ export const APPROVAL_LABEL: Record<ApprovalType, string> = {
   DISCOUNT_FEE: 'Aplicar descuento',
   HISTORICAL_PAYMENT: 'Registrar pago historico',
   VOID_TRANSACTION: 'Anular ingreso/egreso',
+  VOID_ENROLLMENT: 'Anular matricula',
 };
 
 export interface HistoricalPaymentPayload {
@@ -82,6 +84,8 @@ async function describe(type: ApprovalType, payload: any): Promise<{ entityType:
       if (t.paymentId) throw new HttpError(409, 'Corresponde a un pago de estudiante: solicite anular el recibo');
       return { entityType: 'TRANSACTION', entityId: t.id, summary: `Anular ${t.type === 'INCOME' ? 'ingreso' : 'egreso'} "${t.description}" por ${formatCOP(t.amount)}` };
     }
+    case 'VOID_ENROLLMENT':
+      return describeVoidEnrollment(Number(payload.enrollmentId));
     case 'HISTORICAL_PAYMENT': {
       const p = payload as HistoricalPaymentPayload;
       const s = await prisma.student.findUnique({ where: { id: Number(p.studentId) } });
@@ -165,6 +169,8 @@ async function execute(tx: Tx, actor: Actor, req: { id: number; type: string; pa
       return editFee(tx, actor, Number(payload.feeId), { discount: Math.round(Number(payload.discount)), discountReason: payload.discountReason || req.reason });
     case 'VOID_TRANSACTION':
       return voidTransaction(tx, actor, Number(payload.transactionId), reason);
+    case 'VOID_ENROLLMENT':
+      return voidEnrollment(tx, actor, Number(payload.enrollmentId), reason);
     case 'HISTORICAL_PAYMENT': {
       const p = payload as HistoricalPaymentPayload;
       const notes = [

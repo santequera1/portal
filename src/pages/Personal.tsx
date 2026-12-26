@@ -80,6 +80,7 @@ const ROLES = [
   { value: "TEACHER", label: "Profesor" },
   { value: "ACCOUNTANT", label: "Contador" },
   { value: "CASHIER", label: "Cajero" },
+  { value: "ASSISTANT", label: "Asistente administrativo" },
 ];
 
 const ROLE_LABELS: Record<string, string> = {
@@ -87,6 +88,8 @@ const ROLE_LABELS: Record<string, string> = {
   ADMIN: "Admin",
   TEACHER: "Profesor",
   ACCOUNTANT: "Contador",
+  CASHIER: "Cajero",
+  ASSISTANT: "Asistente adm.",
 };
 
 const ROLE_COLORS: Record<string, string> = {

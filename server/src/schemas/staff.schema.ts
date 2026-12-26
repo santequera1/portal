@@ -8,7 +8,7 @@ export const createStaffSchema = z.object({
   email: z.string().email().optional().or(z.literal('')),
   joinDate: z.string().optional(),
   password: z.string().min(8, 'La contrasena debe tener minimo 8 caracteres').optional(),
-  role: z.enum(['SUPER_ADMIN', 'ADMIN', 'TEACHER', 'ACCOUNTANT', 'CASHIER', 'STUDENT', 'PARENT']).optional(),
+  role: z.enum(['SUPER_ADMIN', 'ADMIN', 'TEACHER', 'ACCOUNTANT', 'CASHIER', 'ASSISTANT', 'STUDENT', 'PARENT']).optional(),
   active: z.boolean().optional(),
   organizationIds: z.array(z.number()).optional(),
 });

@@ -19,10 +19,13 @@ import {
   MessageSquareWarning,
   PieChart,
   FileSearch,
+  ClipboardCheck,
+  Inbox,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/services/api";
 import { can } from "@/lib/finance";
+import { useApplicationsPending } from "@/hooks/useApplications";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import type { UserRole } from "@/types";
@@ -38,6 +41,8 @@ interface NavItem {
 const navItems: NavItem[] = [
   { title: "Dashboard", icon: LayoutDashboard, href: "/" },
   { title: "Estudiantes", icon: GraduationCap, href: "/estudiantes" },
+  { title: "Matrículas", icon: ClipboardCheck, href: "/matriculas", roles: ['SUPER_ADMIN', 'ADMIN', 'ASSISTANT'] },
+  { title: "Inscripciones", icon: Inbox, href: "/solicitudes", roles: ['SUPER_ADMIN', 'ADMIN', 'ASSISTANT'] },
   { title: "Personal", icon: UserCog, href: "/personal", roles: ['SUPER_ADMIN', 'ADMIN'] },
   { title: "Academico", icon: BookOpen, href: "/academico" },
   { title: "Calendario", icon: CalendarDays, href: "/calendario" },
@@ -75,6 +80,10 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }: Side
     refetchInterval: 60_000,
   });
 
+  // Inscripciones en línea por revisar
+  const isReviewer = can(userRole, "APPLICATIONS_REVIEW");
+  const { data: appsPending } = useApplicationsPending(isReviewer);
+
   // El cajero no ve módulos académicos que no le corresponden
   const cashierHidden = ["/academico", "/asistencia", "/examenes", "/calificaciones", "/calendario"];
   const visibleItems = navItems
@@ -83,11 +92,11 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }: Side
       if (!item.roles) return true;
       return userRole && item.roles.includes(userRole);
     })
-    .map(item =>
-      item.href === "/aprobaciones" && isApprover && pending?.pendingCount
-        ? { ...item, badge: String(pending.pendingCount) }
-        : item,
-    );
+    .map(item => {
+      if (item.href === "/aprobaciones" && isApprover && pending?.pendingCount) return { ...item, badge: String(pending.pendingCount) };
+      if (item.href === "/solicitudes" && isReviewer && appsPending?.pending) return { ...item, badge: String(appsPending.pending) };
+      return item;
+    });
 
   return (
     <>

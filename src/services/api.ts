@@ -18,8 +18,8 @@ class ApiClient {
       localStorage.removeItem('minerva_token');
       // Only redirect if not already on login page to avoid infinite loop
       const p = window.location.pathname;
-      // No redirigir en la verificación pública de documentos (QR)
-      if (!p.includes('/login') && !p.startsWith('/verificar')) {
+      // No redirigir en las páginas públicas (verificación por QR e inscripción en línea)
+      if (!p.includes('/login') && !p.startsWith('/verificar') && !p.startsWith('/inscripcion')) {
         window.location.href = '/login';
       }
       throw new Error('Sesion expirada');

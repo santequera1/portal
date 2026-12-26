@@ -15,6 +15,7 @@ const ROLE_LABELS: Record<UserRole, string> = {
   TEACHER: "Profesor",
   ACCOUNTANT: "Contador",
   CASHIER: "Cajero",
+  ASSISTANT: "Asistente administrativo",
   STUDENT: "Estudiante",
   PARENT: "Padre/Madre",
 };
