@@ -141,7 +141,8 @@ export async function compressImage(file: File, maxSide = 1800, quality = 0.82):
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     const blob: Blob | null = await new Promise(r => canvas.toBlob(r, "image/jpeg", quality));
-    if (!blob || blob.size >= file.size) return file;
+    // Se sube siempre la versión redibujada, aunque pese un poco más: así nunca viaja la ubicación de la foto
+    if (!blob) return file;
     return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
   } catch {
     return file;
