@@ -1,6 +1,6 @@
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import { useForm } from "react-hook-form";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 
@@ -379,6 +379,14 @@ export default function Estudiantes() {
     });
     setSheetOpen(true);
   }, [form]);
+
+  // Acción rápida desde Ctrl+K: /estudiantes?accion=nuevo abre el formulario de admisión
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (params.get("accion") !== "nuevo") return;
+    handleOpenCreate();
+    setParams({}, { replace: true });
+  }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- Open sheet for edit ----
   const handleOpenEdit = useCallback(

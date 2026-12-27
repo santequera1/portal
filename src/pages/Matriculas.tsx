@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -211,6 +211,14 @@ export default function Matriculas() {
   const midYear = (pending.data || []).filter(r => r.kind === "MITAD_DE_AÑO").length;
 
   const openFor = (studentId: number, label: string) => setDialog({ open: true, preset: { studentId, studentLabel: label, organizationId: orgId, sessionId } });
+
+  // Acción rápida desde Ctrl+K: /matriculas?accion=matricular abre el asistente
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (params.get("accion") !== "matricular" || !orgId) return;
+    setDialog({ open: true, preset: { organizationId: orgId, sessionId } });
+    setParams({}, { replace: true });
+  }, [params, orgId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!allowed) {
     return <MainLayout><p className="text-muted-foreground">No tiene permisos para matricular.</p></MainLayout>;

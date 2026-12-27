@@ -16,24 +16,34 @@ export async function search(req: AuthRequest, res: Response) {
     const results: Array<{ id: number; name: string; type: string; detail: string }> = [];
 
     if (!type || type === 'STUDENT') {
+      // Cada palabra debe aparecer en el nombre, el apellido, el documento, el código o un teléfono:
+      // así "maria lopez" encuentra a María (nombre) López (apellido)
+      const words = query.split(/\s+/).filter(Boolean).slice(0, 4);
       const students = await prisma.student.findMany({
         where: {
-          AND: [studentWhere(await studentScopeOf(req.user))],
-          OR: [
-            { name: { contains: query } },
-            { admissionNo: { contains: query } },
-            { fatherPhone: { contains: query } },
-            { motherPhone: { contains: query } },
+          AND: [
+            studentWhere(await studentScopeOf(req.user)),
+            ...words.map(w => ({
+              OR: [
+                { name: { contains: w } },
+                { lastName: { contains: w } },
+                { numeroIdentificacion: { contains: w } },
+                { admissionNo: { contains: w } },
+                { fatherPhone: { contains: w } },
+                { motherPhone: { contains: w } },
+              ],
+            })),
           ],
         },
-        select: { id: true, name: true, admissionNo: true, class: { select: { name: true } } },
+        select: { id: true, name: true, lastName: true, admissionNo: true, numeroIdentificacion: true, class: { select: { name: true } } },
+        orderBy: { name: 'asc' },
         take: 10,
       });
       students.forEach(s => results.push({
         id: s.id,
-        name: s.name,
+        name: `${s.name} ${s.lastName || ''}`.trim(),
         type: 'STUDENT',
-        detail: `${s.admissionNo} - ${s.class?.name || ''}`,
+        detail: [s.class?.name, s.numeroIdentificacion ? `Doc. ${s.numeroIdentificacion}` : s.admissionNo].filter(Boolean).join(' · '),
       }));
     }
 

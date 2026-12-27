@@ -1,63 +1,11 @@
-import { Link, useLocation } from "react-router-dom";
-import {
-  LayoutDashboard,
-  GraduationCap,
-  BookOpen,
-  CreditCard,
-  UserCog,
-  Settings,
-  ChevronLeft,
-  ChevronRight,
-  UserCheck,
-  ClipboardList,
-  Award,
-  CalendarDays,
-  UserCircle,
-  X,
-  Wallet,
-  ShieldCheck,
-  MessageSquareWarning,
-  PieChart,
-  FileSearch,
-  ClipboardCheck,
-  Inbox,
-} from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
-import { api } from "@/services/api";
-import { can } from "@/lib/finance";
-import { useApplicationsPending } from "@/hooks/useApplications";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { ChevronsLeft, ChevronsRight, X, LogOut, UserCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
-import type { UserRole } from "@/types";
-
-interface NavItem {
-  title: string;
-  icon: React.ElementType;
-  href: string;
-  badge?: string;
-  roles?: UserRole[];
-}
-
-const navItems: NavItem[] = [
-  { title: "Dashboard", icon: LayoutDashboard, href: "/" },
-  { title: "Estudiantes", icon: GraduationCap, href: "/estudiantes" },
-  { title: "Matrículas", icon: ClipboardCheck, href: "/matriculas", roles: ['SUPER_ADMIN', 'ADMIN', 'ASSISTANT'] },
-  { title: "Inscripciones", icon: Inbox, href: "/solicitudes", roles: ['SUPER_ADMIN', 'ADMIN', 'ASSISTANT'] },
-  { title: "Personal", icon: UserCog, href: "/personal", roles: ['SUPER_ADMIN', 'ADMIN'] },
-  { title: "Academico", icon: BookOpen, href: "/academico" },
-  { title: "Calendario", icon: CalendarDays, href: "/calendario" },
-  { title: "Asistencia", icon: UserCheck, href: "/asistencia", roles: ['SUPER_ADMIN', 'ADMIN', 'TEACHER'] },
-  { title: "Examenes", icon: ClipboardList, href: "/examenes" },
-  { title: "Calificaciones", icon: Award, href: "/calificaciones", roles: ['SUPER_ADMIN', 'ADMIN', 'TEACHER'] },
-  { title: "Caja", icon: Wallet, href: "/caja", roles: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'CASHIER'] },
-  { title: "Finanzas", icon: CreditCard, href: "/finanzas", roles: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT'] },
-  { title: "Cartera", icon: PieChart, href: "/cartera", roles: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT'] },
-  { title: "Aprobaciones", icon: ShieldCheck, href: "/aprobaciones", roles: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'CASHIER'] },
-  { title: "Reclamos de pago", icon: MessageSquareWarning, href: "/reclamos", roles: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'CASHIER'] },
-  { title: "Control y auditoría", icon: FileSearch, href: "/control", roles: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT'] },
-  { title: "Configuracion", icon: Settings, href: "/configuracion", roles: ['SUPER_ADMIN', 'ADMIN'] },
-  { title: "Mi Perfil", icon: UserCircle, href: "/perfil" },
-];
+import { usePendingCounts } from "@/hooks/usePendingCounts";
+import { ROLE_LABEL } from "@/lib/finance";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { visibleNavGroups, initialsOf, shortName, modKey } from "./navigation";
 
 interface SidebarProps {
   collapsed: boolean;
@@ -66,147 +14,192 @@ interface SidebarProps {
   onMobileClose: () => void;
 }
 
+const isActivePath = (pathname: string, href: string) =>
+  href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
+
+/** Muestra el nombre al pasar el mouse cuando el menú está contraído (solo en escritorio). */
+function Hint({ show, label, children }: { show: boolean; label: string; children: React.ReactElement }) {
+  if (!show) return children;
+  return (
+    <Tooltip delayDuration={150}>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="right" sideOffset={10} className="hidden lg:block">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 export function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }: SidebarProps) {
   const location = useLocation();
-  const { user } = useAuth();
-  const userRole = user?.role;
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
+  const { byHref } = usePendingCounts(user?.role);
+  const groups = visibleNavGroups(user?.role);
+  const roleLabel = ROLE_LABEL[user?.role || ""] || user?.role || "";
 
-  // Solicitudes pendientes de aprobación (solo para quien aprueba)
-  const isApprover = can(userRole, "FIN_APPROVE");
-  const { data: pending } = useQuery({
-    queryKey: ["approvals", "pending-count"],
-    queryFn: () => api.get<{ pendingCount: number }>("/approvals?status=PENDING&limit=1"),
-    enabled: isApprover,
-    refetchInterval: 60_000,
-  });
+  const handleLogout = () => {
+    onMobileClose();
+    logout();
+    navigate("/login");
+  };
 
-  // Inscripciones en línea por revisar
-  const isReviewer = can(userRole, "APPLICATIONS_REVIEW");
-  const { data: appsPending } = useApplicationsPending(isReviewer);
-
-  // El cajero no ve módulos académicos que no le corresponden
-  const cashierHidden = ["/academico", "/asistencia", "/examenes", "/calificaciones", "/calendario"];
-  const visibleItems = navItems
-    .filter(item => {
-      if (userRole === 'CASHIER' && cashierHidden.includes(item.href)) return false;
-      if (!item.roles) return true;
-      return userRole && item.roles.includes(userRole);
-    })
-    .map(item => {
-      if (item.href === "/aprobaciones" && isApprover && pending?.pendingCount) return { ...item, badge: String(pending.pendingCount) };
-      if (item.href === "/solicitudes" && isReviewer && appsPending?.pending) return { ...item, badge: String(appsPending.pending) };
-      return item;
-    });
+  // En el celular el menú siempre se ve completo; "contraído" solo aplica en escritorio
+  const c = collapsed;
 
   return (
     <>
-      {/* Mobile overlay */}
       <div
         className={cn(
-          "fixed inset-0 z-40 bg-black/50 lg:hidden transition-opacity duration-300",
-          mobileOpen ? "opacity-100" : "opacity-0 pointer-events-none"
+          "fixed inset-0 z-40 bg-black/50 transition-opacity duration-300 lg:hidden",
+          mobileOpen ? "opacity-100" : "pointer-events-none opacity-0"
         )}
         onClick={onMobileClose}
       />
 
-      {/* Sidebar */}
       <aside
+        aria-label="Menú principal"
         className={cn(
-          "fixed left-0 top-0 z-50 h-screen bg-sidebar flex flex-col border-r border-sidebar-border",
-          // Desktop: always visible, controlled by collapsed
-          "lg:translate-x-0 lg:transition-all lg:duration-300",
-          collapsed ? "lg:w-[70px]" : "lg:w-[260px]",
-          // Mobile: slide in/out, always full width (260px)
-          "w-[260px] transition-transform duration-300 ease-in-out",
+          "fixed left-0 top-0 z-50 flex h-[100dvh] flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground",
+          "w-[264px] transition-transform duration-300 ease-out",
+          "lg:translate-x-0 lg:transition-[width] lg:duration-300",
+          c ? "lg:w-[76px]" : "lg:w-[264px]",
           mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         )}
       >
-        {/* Logo + close/collapse */}
-        <div className="flex items-center justify-between h-16 px-4 border-b border-sidebar-border flex-shrink-0">
-          {collapsed ? (
-            <div className="w-10 h-10 rounded-xl overflow-hidden flex items-center justify-center mx-auto">
-              <img src="/logo-login.png" alt="Logo" className="w-full h-full object-contain" />
-            </div>
-          ) : (
-            <div className="animate-fade-in flex-1 min-w-0">
-              <img src="/logo-horizontal.png" alt="Minerva" className="h-10 object-contain" />
-            </div>
-          )}
-
-          {/* Mobile close button */}
+        {/* Logo */}
+        <div className="flex h-16 shrink-0 items-center gap-2 border-b border-white/10 px-4">
+          <Link to="/" onClick={onMobileClose} className={cn("flex min-w-0 flex-1 items-center", c && "lg:justify-center")} aria-label="Inicio">
+            <img src="/logo-horizontal.png" alt="Minerva y Fundisalud" className={cn("h-10 object-contain", c && "lg:hidden")} />
+            {c && <img src="/logo-login.png" alt="" className="hidden h-10 w-10 object-contain lg:block" />}
+          </Link>
           <button
             onClick={onMobileClose}
-            className="lg:hidden flex items-center justify-center w-8 h-8 rounded-lg text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent/50 transition-colors ml-2"
+            className="grid h-8 w-8 place-items-center rounded-lg text-white/70 transition-colors hover:bg-white/10 hover:text-white lg:hidden"
+            aria-label="Cerrar menú"
           >
-            <X className="w-5 h-5" />
+            <X className="h-5 w-5" />
           </button>
-
-          {/* Desktop collapse toggle (next to logo) */}
-          {!collapsed && (
-            <button
-              onClick={onToggle}
-              className="hidden lg:flex items-center justify-center w-8 h-8 rounded-lg text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent/50 transition-colors ml-2"
-              title="Colapsar menu"
-            >
-              <ChevronLeft className="w-5 h-5" />
-            </button>
+          {!c && (
+            <Tooltip delayDuration={300}>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={onToggle}
+                  className="hidden h-8 w-8 place-items-center rounded-lg text-white/60 transition-colors hover:bg-white/10 hover:text-white lg:grid"
+                  aria-label="Contraer menú"
+                >
+                  <ChevronsLeft className="h-[18px] w-[18px]" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right" sideOffset={8}>Contraer menú <span className="ml-1 text-muted-foreground">{modKey} B</span></TooltipContent>
+            </Tooltip>
           )}
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto py-4 px-3 scrollbar-thin">
-          <ul className="space-y-1">
-            {visibleItems.map((item) => {
-              const isActive = location.pathname === item.href;
-              const Icon = item.icon;
-
-              return (
-                <li key={item.href}>
-                  <Link
-                    to={item.href}
-                    onClick={onMobileClose}
-                    className={cn(
-                      "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200",
-                      "text-sidebar-foreground/80 hover:text-sidebar-foreground hover:bg-sidebar-accent/50",
-                      isActive && "bg-sidebar-accent text-sidebar-foreground border-l-4 border-accent -ml-[2px] pl-[10px]",
-                      collapsed && "lg:justify-center lg:px-2"
-                    )}
-                    title={collapsed ? item.title : undefined}
-                  >
-                    <Icon className={cn("flex-shrink-0", collapsed ? "lg:w-6 lg:h-6 w-5 h-5" : "w-5 h-5")} />
-                    <span className={cn(
-                      "flex-1 animate-fade-in",
-                      collapsed && "lg:hidden"
-                    )}>
-                      {item.title}
-                    </span>
-                    {item.badge && (
-                      <span className={cn(
-                        "px-2 py-0.5 text-xs font-semibold rounded-full bg-destructive text-destructive-foreground animate-pulse-soft",
-                        collapsed && "lg:hidden"
-                      )}>
-                        {item.badge}
-                      </span>
-                    )}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+        {/* Navegación */}
+        <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3 scrollbar-thin">
+          {groups.map((group, gi) => (
+            <div key={group.label ?? "inicio"} className={cn(gi === 0 ? "pt-3" : "pt-4")}>
+              {group.label && (
+                <>
+                  <p className={cn("px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45", c && "lg:hidden")}>
+                    {group.label}
+                  </p>
+                  {c && <div className="mx-3 mb-2 hidden h-px bg-white/10 lg:block" />}
+                </>
+              )}
+              <ul className="space-y-0.5">
+                {group.items.map(item => {
+                  const active = isActivePath(location.pathname, item.href);
+                  const Icon = item.icon;
+                  const count = byHref[item.href] || 0;
+                  return (
+                    <li key={item.href}>
+                      <Hint show={c} label={count ? `${item.title} · ${count} pendiente${count === 1 ? "" : "s"}` : item.title}>
+                        <Link
+                          to={item.href}
+                          onClick={onMobileClose}
+                          aria-current={active ? "page" : undefined}
+                          className={cn(
+                            "group relative flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+                            active ? "bg-white/[0.12] text-white" : "text-white/75 hover:bg-white/[0.06] hover:text-white",
+                            c && "lg:justify-center lg:px-0"
+                          )}
+                        >
+                          {active && <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-accent" />}
+                          <span className="relative shrink-0">
+                            <Icon className={cn("h-5 w-5", active ? "text-accent" : "text-white/70 group-hover:text-white")} />
+                            {c && count > 0 && <span className="absolute -right-1 -top-1 hidden h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-sidebar lg:block" />}
+                          </span>
+                          <span className={cn("flex-1 truncate", c && "lg:hidden")}>{item.title}</span>
+                          {count > 0 && (
+                            <span className={cn("grid h-5 min-w-[22px] place-items-center rounded-full bg-accent px-1.5 text-[11px] font-bold text-white", c && "lg:hidden")}>
+                              {count > 99 ? "99+" : count}
+                            </span>
+                          )}
+                        </Link>
+                      </Hint>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
         </nav>
 
-        {/* Desktop expand button (only visible when collapsed) */}
-        {collapsed && (
-          <div className="hidden lg:block p-3 border-t border-sidebar-border flex-shrink-0">
-            <button
-              onClick={onToggle}
-              className="w-full flex items-center justify-center px-3 py-2 rounded-lg text-sm text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent/50 transition-colors"
-              title="Expandir menu"
-            >
-              <ChevronRight className="w-5 h-5" />
-            </button>
+        {/* Cuenta: ir al perfil y salir */}
+        <div className="shrink-0 border-t border-white/10 p-3">
+          <div className={cn(c && "lg:hidden")}>
+            <div className="flex items-center gap-3 px-1 py-1">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent text-sm font-bold text-white">{initialsOf(user?.name)}</span>
+              <span className="min-w-0 leading-tight">
+                <span className="block truncate text-sm font-semibold text-white">{shortName(user?.name)}</span>
+                <span className="block truncate text-xs text-white/60">{roleLabel}</span>
+              </span>
+            </div>
+            <div className="mt-2.5 grid grid-cols-2 gap-2">
+              <Link
+                to="/perfil"
+                onClick={onMobileClose}
+                aria-current={isActivePath(location.pathname, "/perfil") ? "page" : undefined}
+                className={cn(
+                  "flex h-9 items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+                  isActivePath(location.pathname, "/perfil") ? "bg-white/[0.16] text-white" : "bg-white/[0.07] text-white/85 hover:bg-white/[0.14] hover:text-white"
+                )}
+              >
+                <UserCircle className="h-4 w-4" />
+                Mi perfil
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex h-9 items-center justify-center gap-2 rounded-lg bg-white/[0.07] text-sm font-medium text-white/85 transition-colors hover:bg-destructive hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+              >
+                <LogOut className="h-4 w-4" />
+                Salir
+              </button>
+            </div>
           </div>
-        )}
+
+          {/* Contraído (escritorio): solo íconos */}
+          {c && (
+            <div className="hidden flex-col items-center gap-1.5 lg:flex">
+              <Hint show label={`Mi perfil · ${shortName(user?.name)}`}>
+                <Link to="/perfil" className="grid h-10 w-10 place-items-center rounded-full bg-accent text-sm font-bold text-white transition-transform hover:scale-105" aria-label="Mi perfil">
+                  {initialsOf(user?.name)}
+                </Link>
+              </Hint>
+              <Hint show label="Salir">
+                <button onClick={handleLogout} className="grid h-10 w-10 place-items-center rounded-lg text-white/70 transition-colors hover:bg-destructive hover:text-white" aria-label="Salir">
+                  <LogOut className="h-5 w-5" />
+                </button>
+              </Hint>
+              <Hint show label={`Expandir menú · ${modKey} B`}>
+                <button onClick={onToggle} className="grid h-10 w-10 place-items-center rounded-lg text-white/60 transition-colors hover:bg-white/10 hover:text-white" aria-label="Expandir menú">
+                  <ChevronsRight className="h-5 w-5" />
+                </button>
+              </Hint>
+            </div>
+          )}
+        </div>
       </aside>
     </>
   );
