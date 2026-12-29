@@ -7,17 +7,8 @@ import { HttpError, sendError, toInt } from '../utils/httpError';
 import { auditNow } from '../services/audit.service';
 import { createApprovalRequest } from '../services/approval.service';
 import { studentScopeOf, studentInScope } from '../services/scope.service';
-import { createEnrollment, changeEnrollmentStatus, suggestFor, pendingForSession, isProgram } from '../services/enrollment.service';
+import { createEnrollment, changeEnrollmentStatus, suggestFor, pendingForSession, isProgram, currentSessionOf } from '../services/enrollment.service';
 
-/**
- * Periodo para el que se está matriculando: el último que ya empezó o empieza en los
- * próximos 45 días (a fines de diciembre ya se matricula para el año siguiente).
- */
-function currentSessionOf<T extends { id: number; startDate: Date; endDate: Date }>(sessions: T[]) {
-  const horizon = Date.now() + 45 * 86_400_000;
-  const started = sessions.filter(s => s.startDate.getTime() <= horizon).sort((a, b) => b.startDate.getTime() - a.startDate.getTime());
-  return started[0] || [...sessions].sort((a, b) => a.startDate.getTime() - b.startDate.getTime())[0] || null;
-}
 
 /** Todo lo que necesita el asistente «Matricular» en una sola consulta */
 export async function getEnrollmentOptions(req: AuthRequest, res: Response) {

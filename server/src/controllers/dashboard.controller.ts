@@ -2,6 +2,7 @@ import { Response } from 'express';
 import prisma from '../config/database';
 import { AuthRequest } from '../types';
 import { can } from '../config/permissions';
+import { currentSessionOf, pendingForSession } from '../services/enrollment.service';
 
 export async function getDashboardStats(req: AuthRequest, res: Response) {
   try {
@@ -161,6 +162,19 @@ export async function getDashboardStats(req: AuthRequest, res: Response) {
     // Active session
     const activeSession = await prisma.academicSession.findFirst({ where: { isActive: true } });
 
+    // Periodo que se está trabajando en la institución elegida (el mismo que usa Matrículas)
+    let currentPeriod: { id: number; name: string; type: string; startDate: Date; endDate: Date } | null = null;
+    let enrolledInPeriod: number | null = null;
+    let pendingEnrollment: number | null = null;
+    if (orgFilter) {
+      const cur = currentSessionOf(await prisma.academicSession.findMany({ where: { organizationId: orgFilter } }));
+      if (cur) {
+        currentPeriod = { id: cur.id, name: cur.name, type: cur.type, startDate: cur.startDate, endDate: cur.endDate };
+        enrolledInPeriod = await prisma.enrollment.count({ where: { academicSessionId: cur.id, status: { not: 'ANULADA' } } });
+        if (can(req.user?.role, 'ENROLL')) pendingEnrollment = (await pendingForSession(cur.id)).length;
+      }
+    }
+
     const stats = {
       totalStudents,
       activeStaff: totalStaff,
@@ -189,6 +203,9 @@ export async function getDashboardStats(req: AuthRequest, res: Response) {
       })),
       recentActivity,
       academicSession: activeSession?.name || 'No configurada',
+      currentPeriod,
+      enrolledInPeriod,
+      pendingEnrollment,
     };
 
     // Las cifras de dinero solo las ve quien tiene acceso a finanzas

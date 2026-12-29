@@ -538,6 +538,12 @@ export interface DashboardStats {
   upcomingEvents: Array<{ id: string; title: string; date: string; time: string; location: string; type: string }>;
   recentActivity: Array<{ id: string; type: string; title: string; description: string; time: string }>;
   academicSession: string;
+  /** Periodo que se está trabajando en la institución elegida */
+  currentPeriod?: { id: number; name: string; type: string; startDate: string; endDate: string } | null;
+  enrolledInPeriod?: number | null;
+  /** Estudiantes con matrícula anterior que faltan por matricular (solo para quien matricula) */
+  pendingEnrollment?: number | null;
+  financeHidden?: boolean;
 }
 
 export interface Schedule {

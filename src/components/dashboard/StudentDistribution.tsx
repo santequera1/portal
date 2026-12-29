@@ -28,7 +28,7 @@ export function StudentDistribution({ data: propData }: StudentDistributionProps
   return (
     <div className="bg-card rounded-xl border border-border p-6 shadow-card">
       <h3 className="text-lg font-heading font-semibold text-foreground mb-4">
-        Distribución de Estudiantes
+        Distribución de estudiantes
       </h3>
 
       <div className="h-[200px]">

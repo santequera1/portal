@@ -36,7 +36,7 @@ export function PendingFees({ data = [] }: PendingFeesProps) {
           </div>
           <div>
             <h3 className="text-lg font-heading font-semibold text-foreground">
-              Cuotas Pendientes
+              Cuotas pendientes
             </h3>
             <p className="text-sm text-muted-foreground">
               {pendingStudents.length} estudiantes con pagos atrasados

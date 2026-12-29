@@ -42,10 +42,10 @@ export function FinanceChart({ data, monthlyIncome = 0, monthlyExpense = 0, isLo
       <div className="flex items-center justify-between mb-6">
         <div>
           <h3 className="text-lg font-heading font-semibold text-foreground">
-            Ingresos vs Egresos
+            Ingresos y egresos
           </h3>
           <p className="text-sm text-muted-foreground">
-            Ultimos 6 meses
+            Últimos 6 meses
           </p>
         </div>
         <div className="text-right">

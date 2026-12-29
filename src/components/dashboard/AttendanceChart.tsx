@@ -28,7 +28,7 @@ export function AttendanceChart({ data, isLoading }: AttendanceChartProps) {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h3 className="text-lg font-heading font-semibold text-foreground">
-            Asistencia Semanal
+            Asistencia semanal
           </h3>
           <p className="text-sm text-muted-foreground">
             Estudiantes presentes esta semana

@@ -525,3 +525,13 @@ export async function pendingForSession(sessionId: number) {
   }
   return rows;
 }
+
+/**
+ * Periodo para el que se está matriculando: el último que ya empezó o empieza en los
+ * próximos 45 días (a fines de diciembre ya se matricula para el año siguiente).
+ */
+export function currentSessionOf<T extends { id: number; startDate: Date; endDate: Date }>(sessions: T[]) {
+  const horizon = Date.now() + 45 * 86_400_000;
+  const started = sessions.filter(s => s.startDate.getTime() <= horizon).sort((a, b) => b.startDate.getTime() - a.startDate.getTime());
+  return started[0] || [...sessions].sort((a, b) => a.startDate.getTime() - b.startDate.getTime())[0] || null;
+}

@@ -34,7 +34,7 @@ export function UpcomingEvents({ data = [] }: UpcomingEventsProps) {
     <div className="bg-card rounded-xl border border-border p-6 shadow-card">
       <div className="flex items-center justify-between mb-6">
         <h3 className="text-lg font-heading font-semibold text-foreground">
-          Proximos Eventos
+          Próximos eventos
         </h3>
         <button className="text-sm text-primary hover:underline">
           Ver calendario

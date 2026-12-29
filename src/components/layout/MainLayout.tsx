@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Sidebar } from "./Sidebar";
 import { Header } from "./Header";
 import { CommandPalette } from "./CommandPalette";
+import { LayoutContext } from "./layout-context";
 import { cn } from "@/lib/utils";
 
 interface MainLayoutProps {
@@ -45,7 +46,10 @@ export function MainLayout({ children }: MainLayoutProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [paletteOpen, toggleSidebar]);
 
+  const layoutActions = useMemo(() => ({ openSearch: () => setPaletteOpen(true) }), []);
+
   return (
+    <LayoutContext.Provider value={layoutActions}>
     <div className="min-h-screen bg-background">
       <Sidebar
         collapsed={sidebarCollapsed}
@@ -66,5 +70,6 @@ export function MainLayout({ children }: MainLayoutProps) {
         onToggleSidebar={toggleSidebar}
       />
     </div>
+    </LayoutContext.Provider>
   );
 }
