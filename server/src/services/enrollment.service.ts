@@ -241,7 +241,7 @@ async function placement(input: EnrollInput) {
   return { session, cls, org: cls.organization, section, sedeId, semester };
 }
 
-async function checkPayment(actor: Actor, p: PaymentInput) {
+async function checkPayment(actor: Actor, p: PaymentInput, cls: { name: string; enrollmentFee: number | null }) {
   const enrollmentFee = Math.round(Number(p.enrollmentFee) || 0);
   const tuitionAmount = Math.round(Number(p.tuitionAmount) || 0);
   const installments = Math.round(Number(p.installments) || 0);
@@ -256,11 +256,17 @@ async function checkPayment(actor: Actor, p: PaymentInput) {
     plan = await prisma.paymentPlan.findUnique({ where: { id: Number(p.paymentPlanId) } });
     if (!plan) throw new HttpError(400, 'Plan de pago no encontrado');
   }
+  // Si el grado tiene valor de matrícula, ese es el máximo (y lo que cobra el asistente)
+  const gradeFee = cls.enrollmentFee ? Math.round(cls.enrollmentFee) : null;
+  if (gradeFee !== null && enrollmentFee > gradeFee) {
+    throw new HttpError(400, `La matrícula de ${cls.name} no puede pasar de ${formatCOP(gradeFee)}`);
+  }
   // Quien no maneja finanzas (asistente) cobra exactamente lo que dice el plan
   if (!can(actor.role, 'FIN_MANAGE')) {
     if (!plan) throw new HttpError(403, 'Elija un plan de pago. Solo administración o contabilidad pueden poner valores propios.');
     const planTuition = Math.round(plan.tuitionAmount * (1 - (plan.discountPercent || 0) / 100));
-    if (enrollmentFee !== Math.round(plan.enrollmentFee) || tuitionAmount !== planTuition || installments !== plan.installments) {
+    const expectedFee = gradeFee ?? Math.round(plan.enrollmentFee);
+    if (enrollmentFee !== expectedFee || tuitionAmount !== planTuition || installments !== plan.installments) {
       throw new HttpError(403, 'Solo administración o contabilidad pueden cambiar los valores del plan');
     }
   }
@@ -272,7 +278,7 @@ export async function createEnrollment(actor: Actor, input: EnrollInput) {
   const where = await placement(input);
   const { session, cls, org, section, sedeId, semester } = where;
   const outcome: ClosingStatus = CLOSING_STATUS.includes(input.previousOutcome as ClosingStatus) ? (input.previousOutcome as ClosingStatus) : 'APROBADA';
-  const pay = input.payment ? await checkPayment(actor, input.payment) : null;
+  const pay = input.payment ? await checkPayment(actor, input.payment, cls) : null;
 
   const [matriculaType, mensualidadType] = await Promise.all([
     prisma.feeType.findFirst({ where: { name: { in: ['Matricula', 'Matrícula'] } } }),

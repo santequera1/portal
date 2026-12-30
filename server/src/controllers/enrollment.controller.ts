@@ -3,7 +3,7 @@ import prisma from '../config/database';
 import { AuthRequest } from '../types';
 import { can } from '../config/permissions';
 import { actorOf } from '../middleware/auth';
-import { HttpError, sendError, toInt } from '../utils/httpError';
+import { HttpError, sendError, toInt, formatCOP } from '../utils/httpError';
 import { auditNow } from '../services/audit.service';
 import { createApprovalRequest } from '../services/approval.service';
 import { studentScopeOf, studentInScope } from '../services/scope.service';
@@ -157,8 +157,10 @@ export async function putClassPeriod(req: AuthRequest, res: Response) {
     const id = toInt(req.params.id);
     const before = await prisma.class.findUnique({ where: { id } });
     if (!before) throw new HttpError(404, 'Curso no encontrado');
-    const c = await prisma.class.update({ where: { id }, data: { periodType: req.body.periodType, totalSemesters: req.body.totalSemesters } });
-    await auditNow(actorOf(req), { action: 'UPDATE', entityType: 'CLASS', entityId: id, summary: `${c.name}: duración ${c.periodType.toLowerCase()}${c.totalSemesters ? `, ${c.totalSemesters} semestres` : ''}`, before: { periodType: before.periodType, totalSemesters: before.totalSemesters }, after: { periodType: c.periodType, totalSemesters: c.totalSemesters } });
+    const fee = req.body.enrollmentFee === undefined ? before.enrollmentFee : (req.body.enrollmentFee || null);
+    const c = await prisma.class.update({ where: { id }, data: { periodType: req.body.periodType, totalSemesters: req.body.totalSemesters, enrollmentFee: fee } });
+    const feeText = c.enrollmentFee ? `, matrícula máxima ${formatCOP(c.enrollmentFee)}` : ', matrícula según el plan';
+    await auditNow(actorOf(req), { action: 'UPDATE', entityType: 'CLASS', entityId: id, summary: `${c.name}: duración ${c.periodType.toLowerCase()}${c.totalSemesters ? `, ${c.totalSemesters} semestres` : ''}${feeText}`, before: { periodType: before.periodType, totalSemesters: before.totalSemesters, enrollmentFee: before.enrollmentFee }, after: { periodType: c.periodType, totalSemesters: c.totalSemesters, enrollmentFee: c.enrollmentFee } });
     res.json(c);
   } catch (error) {
     sendError(res, error, 'Error al guardar el curso');

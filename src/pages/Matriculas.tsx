@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { SedeFilter } from "@/components/SedeFilter";
 import { ReasonDialog } from "@/components/finance/ReasonDialog";
 import { MatricularDialog, type MatricularPreset } from "@/components/enrollment/MatricularDialog";
 import { useAuth } from "@/contexts/AuthContext";
@@ -140,10 +141,11 @@ function ClassPeriodRow({ c, canManage }: { c: ClassOption; canManage: boolean }
   const mut = useUpdateClassPeriod();
   const [type, setType] = useState(c.periodType);
   const [sem, setSem] = useState<string>(c.totalSemesters ? String(c.totalSemesters) : "");
-  const dirty = type !== c.periodType || (sem ? Number(sem) : null) !== (c.totalSemesters ?? null);
+  const [fee, setFee] = useState(c.enrollmentFee ? Math.round(c.enrollmentFee) : 0);
+  const dirty = type !== c.periodType || (sem ? Number(sem) : null) !== (c.totalSemesters ?? null) || fee !== Math.round(c.enrollmentFee || 0);
   const save = async () => {
     try {
-      await mut.mutateAsync({ id: c.id, periodType: type, totalSemesters: sem ? Number(sem) : null });
+      await mut.mutateAsync({ id: c.id, periodType: type, totalSemesters: sem ? Number(sem) : null, enrollmentFee: fee || null });
       toast({ title: `${c.name} actualizado` });
     } catch (e) {
       toast({ title: "No se pudo guardar", description: (e as Error).message, variant: "destructive" });
@@ -160,6 +162,14 @@ function ClassPeriodRow({ c, canManage }: { c: ClassOption; canManage: boolean }
       </TableCell>
       <TableCell>
         <Input className="h-8 w-[90px]" type="number" min={1} max={12} disabled={!canManage} value={sem} placeholder={c.category === "TECNICA" ? "¿?" : "—"} onChange={e => setSem(e.target.value)} />
+      </TableCell>
+      <TableCell>
+        <div className="relative w-[130px]">
+          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">$</span>
+          <Input className="h-8 pl-6 text-right font-mono" inputMode="numeric" aria-label={`Matrícula máxima de ${c.name}`} disabled={!canManage}
+            value={fee ? fee.toLocaleString("es-CO") : ""} placeholder="Según plan"
+            onChange={e => setFee(Number(e.target.value.replace(/\D/g, "")) || 0)} />
+        </div>
       </TableCell>
       <TableCell className="text-sm text-muted-foreground">
         {c.isProgram || sem ? "Programa: el estudiante avanza de semestre en el mismo curso" : type === "SEMESTRAL" ? "Dura un semestre: matrícula nueva al pasar al siguiente" : "Matrícula una vez al año"}
@@ -183,6 +193,7 @@ export default function Matriculas() {
   const [q, setQ] = useState("");
   const [classFilter, setClassFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [sedeId, setSedeId] = useState<number | null>(null);
   const [dialog, setDialog] = useState<{ open: boolean; preset?: MatricularPreset }>({ open: false });
   const [statusFor, setStatusFor] = useState<Enrollment | null>(null);
   const [voidFor, setVoidFor] = useState<Enrollment | null>(null);
@@ -193,7 +204,7 @@ export default function Matriculas() {
   useEffect(() => {
     if (!options) return;
     const o = options.organizations.find(x => x.id === selectedOrgId) || options.organizations[0];
-    if (o && o.id !== orgId) { setOrgId(o.id); setSessionId(o.currentSessionId ?? o.sessions[o.sessions.length - 1]?.id ?? null); }
+    if (o && o.id !== orgId) { setOrgId(o.id); setSedeId(null); setSessionId(o.currentSessionId ?? o.sessions[o.sessions.length - 1]?.id ?? null); }
   }, [options, selectedOrgId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const org = options?.organizations.find(o => o.id === orgId);
@@ -203,12 +214,15 @@ export default function Matriculas() {
   const allInSession = useEnrollmentList({ sessionId });
   const periods = usePeriods(allowed && tab === "periodos");
 
+  const inSede = (e: { sedeId: number | null }) => sedeId === null || e.sedeId === sedeId;
+  const pendingInSede = useMemo(() => (pending.data || []).filter(r => inSede(r.enrollment)), [pending.data, sedeId]); // eslint-disable-line react-hooks/exhaustive-deps
   const pendingRows = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return (pending.data || []).filter(r => !t || `${studentName(r.student)} ${r.student.numeroIdentificacion || ""} ${r.student.admissionNo}`.toLowerCase().includes(t));
-  }, [pending.data, q]);
-  const enrolledCount = (allInSession.data || []).filter(e => e.status !== "ANULADA").length;
-  const midYear = (pending.data || []).filter(r => r.kind === "MITAD_DE_AÑO").length;
+    return pendingInSede.filter(r => !t || `${studentName(r.student)} ${r.student.numeroIdentificacion || ""} ${r.student.admissionNo}`.toLowerCase().includes(t));
+  }, [pendingInSede, q]);
+  const listRows = useMemo(() => (list.data || []).filter(inSede), [list.data, sedeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const enrolledCount = (allInSession.data || []).filter(e => e.status !== "ANULADA" && inSede(e)).length;
+  const midYear = pendingInSede.filter(r => r.kind === "MITAD_DE_AÑO").length;
 
   const openFor = (studentId: number, label: string) => setDialog({ open: true, preset: { studentId, studentLabel: label, organizationId: orgId, sessionId } });
 
@@ -236,7 +250,7 @@ export default function Matriculas() {
         </div>
 
         <div className="flex flex-wrap gap-3">
-          <Select value={orgId ? String(orgId) : ""} onValueChange={v => { const o = options?.organizations.find(x => x.id === Number(v)); setOrgId(Number(v)); setSessionId(o?.currentSessionId ?? null); setClassFilter("all"); }}>
+          <Select value={orgId ? String(orgId) : ""} onValueChange={v => { const o = options?.organizations.find(x => x.id === Number(v)); setOrgId(Number(v)); setSedeId(null); setSessionId(o?.currentSessionId ?? null); setClassFilter("all"); }}>
             <SelectTrigger className="w-[230px]"><SelectValue placeholder="Institución" /></SelectTrigger>
             <SelectContent>{options?.organizations.map(o => <SelectItem key={o.id} value={String(o.id)}>{o.name}</SelectItem>)}</SelectContent>
           </Select>
@@ -244,12 +258,13 @@ export default function Matriculas() {
             <SelectTrigger className="w-[170px]"><SelectValue placeholder="Periodo" /></SelectTrigger>
             <SelectContent>{org?.sessions.map(s => <SelectItem key={s.id} value={String(s.id)}>Periodo {s.name}</SelectItem>)}</SelectContent>
           </Select>
+          <SedeFilter sedes={org?.sedes || []} value={sedeId} onChange={setSedeId} />
           {session && <p className="self-center text-sm text-muted-foreground">{session.type === "ANUAL" ? "Anual" : "Semestral"} · {formatDate(session.startDate)} a {formatDate(session.endDate)}</p>}
         </div>
 
         <div className="grid gap-3 sm:grid-cols-3">
           <Stat icon={Users} label={`Matriculados en ${session?.name || "el periodo"}`} value={isLoading || allInSession.isLoading ? "…" : enrolledCount} />
-          <Stat icon={RefreshCw} label="Por matricular" value={pending.isLoading ? "…" : (pending.data?.length ?? 0)} hint="Tienen matrícula activa de un periodo anterior" />
+          <Stat icon={RefreshCw} label="Por matricular" value={pending.isLoading ? "…" : pendingInSede.length} hint="Tienen matrícula activa de un periodo anterior" />
           <Stat icon={Sparkles} label="Paso de mitad de año" value={pending.isLoading ? "…" : midYear} hint="Ciclo V → Ciclo VI, con matrícula y cobro propios" />
         </div>
 
@@ -296,7 +311,7 @@ export default function Matriculas() {
                           <Link to={`/estudiantes/${r.student.id}`} className="font-medium hover:underline">{studentName(r.student)}</Link>
                           <p className="text-xs text-muted-foreground">{r.student.numeroIdentificacion || r.student.admissionNo}</p>
                         </TableCell>
-                        <TableCell className="text-sm">{placementLabel(r.enrollment)}<p className="text-xs text-muted-foreground">{r.enrollment.session?.name}</p></TableCell>
+                        <TableCell className="text-sm">{placementLabel(r.enrollment)}<p className="text-xs text-muted-foreground">{r.enrollment.session?.name}{r.enrollment.sedeId && org?.sedes.find(s => s.id === r.enrollment.sedeId) ? ` · ${org.sedes.find(s => s.id === r.enrollment.sedeId)!.name}` : ""}</p></TableCell>
                         <TableCell>
                           {r.kind === "MITAD_DE_AÑO"
                             ? <Badge variant="outline" className="bg-warning/10 text-warning border-warning/20">Mitad de año → {r.next?.name}</Badge>
@@ -335,7 +350,7 @@ export default function Matriculas() {
             <div className="rounded-xl border bg-card">
               {list.isLoading ? (
                 <div className="p-4 space-y-2">{[0, 1, 2].map(i => <Skeleton key={i} className="h-10" />)}</div>
-              ) : !list.data?.length ? (
+              ) : !listRows.length ? (
                 <div className="p-10 text-center text-muted-foreground">No hay matrículas con estos filtros.</div>
               ) : (
                 <Table>
@@ -350,7 +365,7 @@ export default function Matriculas() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {list.data.map(e => (
+                    {listRows.map(e => (
                       <TableRow key={e.id} className={e.status === "ANULADA" ? "opacity-60" : ""}>
                         <TableCell>
                           <span className="font-mono text-sm">{e.number || "—"}</span>
@@ -426,13 +441,13 @@ export default function Matriculas() {
               <div className="border-b p-4">
                 <h2 className="font-semibold">Cursos de {org?.name}</h2>
                 <p className="text-sm text-muted-foreground">
-                  «Semestral» sin número de semestres = el curso dura un semestre (Ciclo V y VI). Con número de semestres = programa técnico: el estudiante sigue en el mismo curso y avanza de semestre.
+                  «Semestral» sin número de semestres = el curso dura un semestre (Ciclo V y VI). Con número de semestres = programa técnico: el estudiante sigue en el mismo curso y avanza de semestre. «Matrícula máxima» es lo más que se cobra de matrícula en ese curso; vacío, se cobra lo que diga el plan.
                   {!canManage && " Solo administración puede cambiarlo."}
                 </p>
               </div>
               <Table>
-                <TableHeader><TableRow><TableHead>Curso</TableHead><TableHead>Duración</TableHead><TableHead>Semestres</TableHead><TableHead>Cómo se matricula</TableHead><TableHead /></TableRow></TableHeader>
-                <TableBody>{org?.classes.map(c => <ClassPeriodRow key={`${c.id}-${c.periodType}-${c.totalSemesters}`} c={c} canManage={canManage} />)}</TableBody>
+                <TableHeader><TableRow><TableHead>Curso</TableHead><TableHead>Duración</TableHead><TableHead>Semestres</TableHead><TableHead>Matrícula máxima</TableHead><TableHead>Cómo se matricula</TableHead><TableHead /></TableRow></TableHeader>
+                <TableBody>{org?.classes.map(c => <ClassPeriodRow key={`${c.id}-${c.periodType}-${c.totalSemesters}-${c.enrollmentFee ?? 0}`} c={c} canManage={canManage} />)}</TableBody>
               </Table>
             </div>
           </TabsContent>

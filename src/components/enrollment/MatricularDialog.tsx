@@ -55,12 +55,12 @@ function Money({ id, value, onChange, disabled }: { id: string; value: number; o
   );
 }
 
-function Field({ label, htmlFor, children, hint }: { label: string; htmlFor?: string; children: React.ReactNode; hint?: string }) {
+function Field({ label, htmlFor, children, hint, error }: { label: string; htmlFor?: string; children: React.ReactNode; hint?: string; error?: boolean }) {
   return (
     <div className="space-y-1.5">
       <Label htmlFor={htmlFor}>{label}</Label>
       {children}
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      {hint && <p className={`text-xs ${error ? "font-medium text-destructive" : "text-muted-foreground"}`}>{hint}</p>}
     </div>
   );
 }
@@ -144,12 +144,18 @@ export function MatricularDialog({ open, onOpenChange, preset, onDone }: Props) 
   }, [classId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const plan = options?.plans.find(p => p.id === planId);
+  const gradeFee = cls?.enrollmentFee ? Math.round(cls.enrollmentFee) : null;
   useEffect(() => {
     if (payMode !== "plan" || !plan) return;
-    setFee(Math.round(plan.enrollmentFee));
+    setFee(gradeFee ?? Math.round(plan.enrollmentFee));
     setTuition(Math.round(plan.tuitionAmount * (1 - (plan.discountPercent || 0) / 100)));
     setInstallments(plan.installments);
   }, [planId, payMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  // El grado manda en la matrícula: se pone su valor al elegirlo
+  useEffect(() => {
+    if (gradeFee !== null && payMode !== "none") setFee(gradeFee);
+  }, [classId, payMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  const feeTooHigh = gradeFee !== null && fee > gradeFee;
 
   const lastActive = sug?.last && sug.last.status === "ACTIVA" ? sug.last : null;
   const age = newStudent.dateOfBirth ? ageFromBirth(newStudent.dateOfBirth) : null;
@@ -160,7 +166,7 @@ export function MatricularDialog({ open, onOpenChange, preset, onDone }: Props) 
   const stepValid = [
     fromApplication || (mode === "existing" ? !!student : newStudent.name.trim().length >= 2 && newStudent.lastName.trim().length >= 2 && !!newStudent.gender && (age === null || age >= 18 || !!newStudent.acudienteNombre.trim())),
     !!orgId && !!sessionId && !!classId && !!sectionId && (!cls?.isProgram || !!semester),
-    payMode === "none" || (payMode === "plan" ? !!planId : true) && (installments === 0 || tuition > 0) && !!firstDue,
+    payMode === "none" || (payMode === "plan" ? !!planId : true) && (installments === 0 || tuition > 0) && !!firstDue && !feeTooHigh,
     true,
   ];
 
@@ -377,7 +383,9 @@ export function MatricularDialog({ open, onOpenChange, preset, onDone }: Props) 
                       </Field>
                     )}
                     <div className="grid gap-3 sm:grid-cols-3">
-                      <Field label="Matrícula" htmlFor="p-fee"><Money id="p-fee" value={fee} onChange={setFee} disabled={pricesLocked} /></Field>
+                      <Field label="Matrícula" htmlFor="p-fee" hint={gradeFee !== null ? `${feeTooHigh ? "Supera el" : "Valor"} máximo de ${cls?.name}: ${formatCOP(gradeFee)}` : undefined} error={feeTooHigh}>
+                        <Money id="p-fee" value={fee} onChange={setFee} disabled={pricesLocked || (gradeFee !== null && !canEditPrices)} />
+                      </Field>
                       <Field label="Mensualidad" htmlFor="p-tui"><Money id="p-tui" value={tuition} onChange={setTuition} disabled={pricesLocked} /></Field>
                       <Field label="Número de mensualidades" htmlFor="p-n">
                         <Input id="p-n" type="number" min={0} max={24} value={installments} disabled={pricesLocked} onChange={e => setInstallments(Math.max(0, Math.min(24, Number(e.target.value) || 0)))} />

@@ -56,7 +56,7 @@ export const RELATIONSHIP_LABEL: Record<string, string> = { MADRE: "Madre", PADR
 
 export interface PeriodInfo { id: number; name: string; type: "ANUAL" | "SEMESTRAL"; startDate: string; endDate: string; organizationId: number }
 export interface SectionLite { id: number; name: string; classId: number }
-export interface ClassOption { id: number; name: string; order: number; category: string; periodType: "ANUAL" | "SEMESTRAL"; totalSemesters: number | null; isProgram: boolean; sections: SectionLite[] }
+export interface ClassOption { id: number; name: string; order: number; category: string; periodType: "ANUAL" | "SEMESTRAL"; totalSemesters: number | null; enrollmentFee?: number | null; isProgram: boolean; sections: SectionLite[] }
 export interface SedeLite { id: number; name: string; organizationId: number }
 export interface PlanOption { id: number; name: string; description?: string | null; enrollmentFee: number; tuitionAmount: number; discountPercent: number; installments: number; frequency: string }
 export interface OrgOption { id: number; name: string; code: string; sessions: PeriodInfo[]; currentSessionId: number | null; classes: ClassOption[]; sedes: SedeLite[] }

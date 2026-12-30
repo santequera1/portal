@@ -95,6 +95,8 @@ model Class {
   // ANUAL: grados de Minerva. SEMESTRAL: Ciclo V y VI de Minerva y los programas de Fundisalud
   periodType     String   @default("ANUAL")
   totalSemesters Int? // solo programas por semestres
+  // Valor máximo de la matrícula del grado (Minerva). Vacío: lo dice el plan de pago
+  enrollmentFee  Float?
 
   session            AcademicSession     @relation(fields: [sessionId], references: [id])
   organization       Organization?       @relation(fields: [organizationId], references: [id])

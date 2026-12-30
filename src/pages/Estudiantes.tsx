@@ -77,6 +77,7 @@ import {
 import { useStudents, useCreateStudent, useUpdateStudent, useDeleteStudent, useAddStudentBalance } from "@/hooks/useStudents";
 import { useClasses } from "@/hooks/useClasses";
 import { useSedes } from "@/hooks/useSedes";
+import { SedeFilter } from "@/components/SedeFilter";
 import { useToast } from "@/hooks/use-toast";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import type { Student } from "@/types";
@@ -612,25 +613,11 @@ export default function Estudiantes() {
               </SelectContent>
             </Select>
 
-            {/* Sede filter */}
-            {sedesList.length > 0 && (
-              <Select
-                value={sedeFilter || "all"}
-                onValueChange={handleSedeFilterChange}
-              >
-                <SelectTrigger className="w-full md:w-[160px]">
-                  <SelectValue placeholder="Sede" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todas las sedes</SelectItem>
-                  {sedesList.map((sede) => (
-                    <SelectItem key={sede.id} value={String(sede.id)}>
-                      {sede.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
+            <SedeFilter
+              sedes={sedesList}
+              value={sedeFilter ? Number(sedeFilter) : null}
+              onChange={(id) => handleSedeFilterChange(id === null ? "all" : String(id))}
+            />
 
             {/* Export button */}
             <Button variant="outline" className="gap-2">
@@ -651,7 +638,7 @@ export default function Estudiantes() {
                   <TableHead className="font-semibold">#Admision</TableHead>
                   <TableHead className="font-semibold">Nombre</TableHead>
                   <TableHead className="font-semibold">Curso</TableHead>
-                  <TableHead className="font-semibold">Seccion</TableHead>
+                  <TableHead className="font-semibold">Grupo y sede</TableHead>
                   <TableHead className="font-semibold">Genero</TableHead>
                   <TableHead className="font-semibold">Padre/Madre</TableHead>
                   <TableHead className="font-semibold">Telefono</TableHead>
@@ -714,7 +701,10 @@ export default function Estudiantes() {
                         <TableCell>{student.class?.name ?? "-"}</TableCell>
 
                         {/* Section */}
-                        <TableCell>{student.section?.name ?? "-"}</TableCell>
+                        <TableCell>
+                          {student.section?.name ?? "-"}
+                          {student.sede?.name && <p className="text-xs text-muted-foreground">{student.sede.name}</p>}
+                        </TableCell>
 
                         {/* Gender */}
                         <TableCell>{student.gender}</TableCell>

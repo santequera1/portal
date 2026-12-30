@@ -43,6 +43,7 @@ export const createPeriodSchema = z.object({
 export const classPeriodSchema = z.object({
   periodType: z.enum(['ANUAL', 'SEMESTRAL']),
   totalSemesters: z.number().int().min(1).max(12).nullable(),
+  enrollmentFee: z.number().int().min(0).max(100_000_000).nullable().optional(),
 });
 
 // ---------------------------------------------------------------- Inscripción
