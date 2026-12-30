@@ -158,9 +158,13 @@ export async function putClassPeriod(req: AuthRequest, res: Response) {
     const before = await prisma.class.findUnique({ where: { id } });
     if (!before) throw new HttpError(404, 'Curso no encontrado');
     const fee = req.body.enrollmentFee === undefined ? before.enrollmentFee : (req.body.enrollmentFee || null);
-    const c = await prisma.class.update({ where: { id }, data: { periodType: req.body.periodType, totalSemesters: req.body.totalSemesters, enrollmentFee: fee } });
-    const feeText = c.enrollmentFee ? `, matrícula máxima ${formatCOP(c.enrollmentFee)}` : ', matrícula según el plan';
-    await auditNow(actorOf(req), { action: 'UPDATE', entityType: 'CLASS', entityId: id, summary: `${c.name}: duración ${c.periodType.toLowerCase()}${c.totalSemesters ? `, ${c.totalSemesters} semestres` : ''}${feeText}`, before: { periodType: before.periodType, totalSemesters: before.totalSemesters, enrollmentFee: before.enrollmentFee }, after: { periodType: c.periodType, totalSemesters: c.totalSemesters, enrollmentFee: c.enrollmentFee } });
+    const tuition = req.body.tuitionAmount === undefined ? before.tuitionAmount : (req.body.tuitionAmount || null);
+    const months = req.body.installments === undefined ? before.installments : (tuition ? req.body.installments || null : null);
+    if (tuition && !months) throw new HttpError(400, 'Indique cuántos meses de pensión tiene el periodo');
+    const c = await prisma.class.update({ where: { id }, data: { periodType: req.body.periodType, totalSemesters: req.body.totalSemesters, enrollmentFee: fee, tuitionAmount: tuition, installments: months } });
+    const feeText = (c.enrollmentFee ? `, matrícula máxima ${formatCOP(c.enrollmentFee)}` : ', matrícula según el plan')
+      + (c.tuitionAmount ? `, pensión ${formatCOP(c.tuitionAmount)} × ${c.installments} meses` : '');
+    await auditNow(actorOf(req), { action: 'UPDATE', entityType: 'CLASS', entityId: id, summary: `${c.name}: duración ${c.periodType.toLowerCase()}${c.totalSemesters ? `, ${c.totalSemesters} semestres` : ''}${feeText}`, before: { periodType: before.periodType, totalSemesters: before.totalSemesters, enrollmentFee: before.enrollmentFee, tuitionAmount: before.tuitionAmount, installments: before.installments }, after: { periodType: c.periodType, totalSemesters: c.totalSemesters, enrollmentFee: c.enrollmentFee, tuitionAmount: c.tuitionAmount, installments: c.installments } });
     res.json(c);
   } catch (error) {
     sendError(res, error, 'Error al guardar el curso');

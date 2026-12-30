@@ -40,7 +40,8 @@ interface Props {
 }
 
 const STEPS = ["Estudiante", "Qué cursa", "Cobros", "Confirmar"];
-type PayMode = "plan" | "custom" | "none";
+type PayMode = "course" | "plan" | "custom" | "none";
+const DISCOUNTS = [0, 10, 20, 30, 40, 50];
 
 const emptyNew = { name: "", lastName: "", tipoIdentificacion: "TI", numeroIdentificacion: "", dateOfBirth: "", gender: "", phone: "", acudienteNombre: "", acudienteTelefono: "" };
 
@@ -85,6 +86,8 @@ export function MatricularDialog({ open, onOpenChange, preset, onDone }: Props) 
   const [suggestApplied, setSuggestApplied] = useState(false);
   const [payMode, setPayMode] = useState<PayMode>("plan");
   const [planId, setPlanId] = useState<number | null>(null);
+  const [feeDiscount, setFeeDiscount] = useState(0);
+  const [tuitionDiscount, setTuitionDiscount] = useState(0);
   const [fee, setFee] = useState(0);
   const [tuition, setTuition] = useState(0);
   const [installments, setInstallments] = useState(0);
@@ -101,7 +104,7 @@ export function MatricularDialog({ open, onOpenChange, preset, onDone }: Props) 
     setStep(0); setMode("existing"); setStudent(null); setNewStudent(emptyNew); setSuggestApplied(false);
     setOrgId(preset?.organizationId ?? null); setSessionId(preset?.sessionId ?? null);
     setClassId(preset?.classId ?? null); setSectionId(preset?.sectionId ?? null); setSedeId(preset?.sedeId ?? null); setSemester(preset?.semester ?? null);
-    setOutcome("APROBADA"); setPayMode("plan"); setPlanId(null); setFee(0); setTuition(0); setInstallments(0);
+    setOutcome("APROBADA"); setPayMode("plan"); setPlanId(null); setFeeDiscount(0); setTuitionDiscount(0); setFee(0); setTuition(0); setInstallments(0);
     setFirstDue(todayISO()); setTuitionStart(addMonthsISO(todayISO(), 1)); setNotes("");
     if (preset?.studentId) setStudent({ id: preset.studentId, name: preset.studentLabel || "Estudiante" } as Student);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -151,22 +154,37 @@ export function MatricularDialog({ open, onOpenChange, preset, onDone }: Props) 
     setTuition(Math.round(plan.tuitionAmount * (1 - (plan.discountPercent || 0) / 100)));
     setInstallments(plan.installments);
   }, [planId, payMode]); // eslint-disable-line react-hooks/exhaustive-deps
-  // El grado manda en la matrícula: se pone su valor al elegirlo
+  // Curso con valores completos (Fundisalud): se cobra según el curso, con descuento opcional
+  const courseHasValues = gradeFee !== null && !!cls?.tuitionAmount && !!cls?.installments;
   useEffect(() => {
+    if (courseHasValues && payMode === "plan" && !planId) setPayMode("course");
+    if (!courseHasValues && payMode === "course") setPayMode("plan");
+  }, [classId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (payMode === "course" && courseHasValues) {
+      setFee(Math.round(gradeFee! * (1 - feeDiscount / 100)));
+      setTuition(Math.round(cls!.tuitionAmount! * (1 - tuitionDiscount / 100)));
+      setInstallments(cls!.installments!);
+      return;
+    }
+    // El grado manda en la matrícula: se pone su valor al elegirlo
     if (gradeFee !== null && payMode !== "none") setFee(gradeFee);
-  }, [classId, payMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [classId, payMode, feeDiscount, tuitionDiscount]); // eslint-disable-line react-hooks/exhaustive-deps
   const feeTooHigh = gradeFee !== null && fee > gradeFee;
+  const feeTooLow = gradeFee !== null && fee < Math.ceil(gradeFee / 2);
+  const gradeTuition = cls?.tuitionAmount && cls?.installments ? Math.round(cls.tuitionAmount) : null;
+  const tuitionOut = gradeTuition !== null && installments > 0 && (tuition > gradeTuition || tuition < Math.ceil(gradeTuition / 2));
 
   const lastActive = sug?.last && sug.last.status === "ACTIVA" ? sug.last : null;
   const age = newStudent.dateOfBirth ? ageFromBirth(newStudent.dateOfBirth) : null;
   const canEditPrices = !!options?.canEditPrices;
-  const pricesLocked = payMode === "plan" && !canEditPrices;
+  const pricesLocked = (payMode === "plan" || payMode === "course") && !canEditPrices || payMode === "course";
   const total = payMode === "none" ? 0 : fee + tuition * installments;
 
   const stepValid = [
     fromApplication || (mode === "existing" ? !!student : newStudent.name.trim().length >= 2 && newStudent.lastName.trim().length >= 2 && !!newStudent.gender && (age === null || age >= 18 || !!newStudent.acudienteNombre.trim())),
     !!orgId && !!sessionId && !!classId && !!sectionId && (!cls?.isProgram || !!semester),
-    payMode === "none" || (payMode === "plan" ? !!planId : true) && (installments === 0 || tuition > 0) && !!firstDue && !feeTooHigh,
+    payMode === "none" || (payMode === "plan" ? !!planId : true) && (installments === 0 || tuition > 0) && !!firstDue && !feeTooHigh && !feeTooLow && !tuitionOut,
     true,
   ];
 
@@ -364,7 +382,8 @@ export function MatricularDialog({ open, onOpenChange, preset, onDone }: Props) 
             {step === 2 && (
               <div className="space-y-4">
                 <Tabs value={payMode} onValueChange={v => setPayMode(v as PayMode)}>
-                  <TabsList className={`grid w-full ${canEditPrices ? "grid-cols-3" : "grid-cols-2"}`}>
+                  <TabsList className={`grid w-full ${["grid-cols-2", "grid-cols-3", "grid-cols-4"][(canEditPrices ? 1 : 0) + (courseHasValues ? 1 : 0)]}`}>
+                    {courseHasValues && <TabsTrigger value="course">Según el curso</TabsTrigger>}
                     <TabsTrigger value="plan">Según un plan</TabsTrigger>
                     {canEditPrices && <TabsTrigger value="custom">Valores propios</TabsTrigger>}
                     <TabsTrigger value="none">Sin cobros por ahora</TabsTrigger>
@@ -374,6 +393,26 @@ export function MatricularDialog({ open, onOpenChange, preset, onDone }: Props) 
                   <p className="text-sm text-muted-foreground">La matrícula se crea sin cuotas. Los cobros se pueden agregar después en la ficha del estudiante (Finanzas).</p>
                 ) : (
                   <>
+                    {payMode === "course" && (
+                      <div className="space-y-3">
+                        <p className="text-sm text-muted-foreground">
+                          {cls?.name}: matrícula {formatCOP(gradeFee!)} y pensión de {formatCOP(cls!.tuitionAmount!)} × {cls!.installments} meses.
+                          {!canEditPrices && " Para un descuento, pídalo a administración o contabilidad."}
+                        </p>
+                        {canEditPrices && (
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            {([["Descuento en matrícula", feeDiscount, setFeeDiscount], ["Descuento en pensión", tuitionDiscount, setTuitionDiscount]] as const).map(([label, value, set]) => (
+                              <Field key={label} label={label} hint={label.endsWith("pensión") ? "Se aplica a todas las pensiones del periodo. Media beca = 50 %." : undefined}>
+                                <Select value={String(value)} onValueChange={v => set(Number(v))}>
+                                  <SelectTrigger><SelectValue /></SelectTrigger>
+                                  <SelectContent>{DISCOUNTS.map(d => <SelectItem key={d} value={String(d)}>{d ? `${d} %` : "Sin descuento"}</SelectItem>)}</SelectContent>
+                                </Select>
+                              </Field>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                     {payMode === "plan" && (
                       <Field label="Plan de pago" hint={!canEditPrices ? "Los valores salen del plan. Para un valor distinto, pídalo a administración o contabilidad." : undefined}>
                         <Select value={planId ? String(planId) : ""} onValueChange={v => setPlanId(Number(v))}>
@@ -383,10 +422,10 @@ export function MatricularDialog({ open, onOpenChange, preset, onDone }: Props) 
                       </Field>
                     )}
                     <div className="grid gap-3 sm:grid-cols-3">
-                      <Field label="Matrícula" htmlFor="p-fee" hint={gradeFee !== null ? `${feeTooHigh ? "Supera el" : "Valor"} máximo de ${cls?.name}: ${formatCOP(gradeFee)}` : undefined} error={feeTooHigh}>
+                      <Field label="Matrícula" htmlFor="p-fee" hint={gradeFee !== null ? (feeTooLow ? `El descuento llega hasta el 50 %: mínimo ${formatCOP(Math.ceil(gradeFee / 2))}` : `${feeTooHigh ? "Supera el" : "Valor"} máximo de ${cls?.name}: ${formatCOP(gradeFee)}`) : undefined} error={feeTooHigh || feeTooLow}>
                         <Money id="p-fee" value={fee} onChange={setFee} disabled={pricesLocked || (gradeFee !== null && !canEditPrices)} />
                       </Field>
-                      <Field label="Mensualidad" htmlFor="p-tui"><Money id="p-tui" value={tuition} onChange={setTuition} disabled={pricesLocked} /></Field>
+                      <Field label="Pensión mensual" htmlFor="p-tui" hint={gradeTuition !== null && payMode === "custom" ? `Entre ${formatCOP(Math.ceil(gradeTuition / 2))} y ${formatCOP(gradeTuition)}` : undefined} error={tuitionOut}><Money id="p-tui" value={tuition} onChange={setTuition} disabled={pricesLocked} /></Field>
                       <Field label="Número de mensualidades" htmlFor="p-n">
                         <Input id="p-n" type="number" min={0} max={24} value={installments} disabled={pricesLocked} onChange={e => setInstallments(Math.max(0, Math.min(24, Number(e.target.value) || 0)))} />
                       </Field>

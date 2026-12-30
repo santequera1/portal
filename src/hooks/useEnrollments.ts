@@ -85,5 +85,5 @@ export function useCreatePeriod() {
 
 export function useUpdateClassPeriod() {
   const done = useInvalidate();
-  return useMutation({ mutationFn: ({ id, ...body }: { id: number; periodType: string; totalSemesters: number | null; enrollmentFee?: number | null }) => api.put(`/enrollments/classes/${id}`, body), onSuccess: done });
+  return useMutation({ mutationFn: ({ id, ...body }: { id: number; periodType: string; totalSemesters: number | null; enrollmentFee?: number | null; tuitionAmount?: number | null; installments?: number | null }) => api.put(`/enrollments/classes/${id}`, body), onSuccess: done });
 }

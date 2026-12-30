@@ -142,10 +142,13 @@ function ClassPeriodRow({ c, canManage }: { c: ClassOption; canManage: boolean }
   const [type, setType] = useState(c.periodType);
   const [sem, setSem] = useState<string>(c.totalSemesters ? String(c.totalSemesters) : "");
   const [fee, setFee] = useState(c.enrollmentFee ? Math.round(c.enrollmentFee) : 0);
-  const dirty = type !== c.periodType || (sem ? Number(sem) : null) !== (c.totalSemesters ?? null) || fee !== Math.round(c.enrollmentFee || 0);
+  const [tuition, setTuition] = useState(c.tuitionAmount ? Math.round(c.tuitionAmount) : 0);
+  const [months, setMonths] = useState<string>(c.installments ? String(c.installments) : "");
+  const dirty = type !== c.periodType || (sem ? Number(sem) : null) !== (c.totalSemesters ?? null) || fee !== Math.round(c.enrollmentFee || 0)
+    || tuition !== Math.round(c.tuitionAmount || 0) || (months ? Number(months) : null) !== (c.installments ?? null);
   const save = async () => {
     try {
-      await mut.mutateAsync({ id: c.id, periodType: type, totalSemesters: sem ? Number(sem) : null, enrollmentFee: fee || null });
+      await mut.mutateAsync({ id: c.id, periodType: type, totalSemesters: sem ? Number(sem) : null, enrollmentFee: fee || null, tuitionAmount: tuition || null, installments: tuition && months ? Number(months) : null });
       toast({ title: `${c.name} actualizado` });
     } catch (e) {
       toast({ title: "No se pudo guardar", description: (e as Error).message, variant: "destructive" });
@@ -169,6 +172,18 @@ function ClassPeriodRow({ c, canManage }: { c: ClassOption; canManage: boolean }
           <Input className="h-8 pl-6 text-right font-mono" inputMode="numeric" aria-label={`Matrícula máxima de ${c.name}`} disabled={!canManage}
             value={fee ? fee.toLocaleString("es-CO") : ""} placeholder="Según plan"
             onChange={e => setFee(Number(e.target.value.replace(/\D/g, "")) || 0)} />
+        </div>
+      </TableCell>
+      <TableCell>
+        <div className="flex items-center gap-1.5">
+          <div className="relative w-[120px]">
+            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">$</span>
+            <Input className="h-8 pl-6 text-right font-mono" inputMode="numeric" aria-label={`Pensión mensual de ${c.name}`} disabled={!canManage}
+              value={tuition ? tuition.toLocaleString("es-CO") : ""} placeholder="Según plan"
+              onChange={e => setTuition(Number(e.target.value.replace(/\D/g, "")) || 0)} />
+          </div>
+          <span className="text-xs text-muted-foreground">×</span>
+          <Input className="h-8 w-[56px]" type="number" min={1} max={24} aria-label={`Meses de pensión de ${c.name}`} disabled={!canManage || !tuition} value={months} placeholder="—" onChange={e => setMonths(e.target.value)} />
         </div>
       </TableCell>
       <TableCell className="text-sm text-muted-foreground">
@@ -441,13 +456,13 @@ export default function Matriculas() {
               <div className="border-b p-4">
                 <h2 className="font-semibold">Cursos de {org?.name}</h2>
                 <p className="text-sm text-muted-foreground">
-                  «Semestral» sin número de semestres = el curso dura un semestre (Ciclo V y VI). Con número de semestres = programa técnico: el estudiante sigue en el mismo curso y avanza de semestre. «Matrícula máxima» es lo más que se cobra de matrícula en ese curso; vacío, se cobra lo que diga el plan.
+                  «Semestral» sin número de semestres = el curso dura un semestre (Ciclo V y VI). Con número de semestres = programa técnico: el estudiante sigue en el mismo curso y avanza de semestre. «Matrícula máxima» es lo más que se cobra de matrícula en ese curso; vacío, se cobra lo que diga el plan. Con pensión y meses, se matricula «según el curso» y administración puede descontar del 10 al 50 %.
                   {!canManage && " Solo administración puede cambiarlo."}
                 </p>
               </div>
               <Table>
-                <TableHeader><TableRow><TableHead>Curso</TableHead><TableHead>Duración</TableHead><TableHead>Semestres</TableHead><TableHead>Matrícula máxima</TableHead><TableHead>Cómo se matricula</TableHead><TableHead /></TableRow></TableHeader>
-                <TableBody>{org?.classes.map(c => <ClassPeriodRow key={`${c.id}-${c.periodType}-${c.totalSemesters}-${c.enrollmentFee ?? 0}`} c={c} canManage={canManage} />)}</TableBody>
+                <TableHeader><TableRow><TableHead>Curso</TableHead><TableHead>Duración</TableHead><TableHead>Semestres</TableHead><TableHead>Matrícula máxima</TableHead><TableHead>Pensión × meses</TableHead><TableHead>Cómo se matricula</TableHead><TableHead /></TableRow></TableHeader>
+                <TableBody>{org?.classes.map(c => <ClassPeriodRow key={`${c.id}-${c.periodType}-${c.totalSemesters}-${c.enrollmentFee ?? 0}-${c.tuitionAmount ?? 0}-${c.installments ?? 0}`} c={c} canManage={canManage} />)}</TableBody>
               </Table>
             </div>
           </TabsContent>

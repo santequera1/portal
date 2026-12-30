@@ -241,7 +241,16 @@ async function placement(input: EnrollInput) {
   return { session, cls, org: cls.organization, section, sedeId, semester };
 }
 
-async function checkPayment(actor: Actor, p: PaymentInput, cls: { name: string; enrollmentFee: number | null }) {
+/** "· descuento 20 % en matrícula y 50 % en pensión" frente a los valores del curso */
+function discountText(cls: { enrollmentFee: number | null; tuitionAmount: number | null }, pay: { enrollmentFee: number; tuitionAmount: number; installments: number }) {
+  const pct = (base: number | null, v: number) => (base && v < base ? Math.round((1 - v / base) * 100) : 0);
+  const parts: string[] = [];
+  const d1 = pct(cls.enrollmentFee, pay.enrollmentFee); if (d1) parts.push(`${d1} % en matrícula`);
+  const d2 = pay.installments ? pct(cls.tuitionAmount, pay.tuitionAmount) : 0; if (d2) parts.push(`${d2} % en pensión`);
+  return parts.length ? ` · descuento ${parts.join(' y ')}` : '';
+}
+
+async function checkPayment(actor: Actor, p: PaymentInput, cls: { name: string; enrollmentFee: number | null; tuitionAmount: number | null; installments: number | null }) {
   const enrollmentFee = Math.round(Number(p.enrollmentFee) || 0);
   const tuitionAmount = Math.round(Number(p.tuitionAmount) || 0);
   const installments = Math.round(Number(p.installments) || 0);
@@ -256,10 +265,23 @@ async function checkPayment(actor: Actor, p: PaymentInput, cls: { name: string; 
     plan = await prisma.paymentPlan.findUnique({ where: { id: Number(p.paymentPlanId) } });
     if (!plan) throw new HttpError(400, 'Plan de pago no encontrado');
   }
-  // Si el grado tiene valor de matrícula, ese es el máximo (y lo que cobra el asistente)
+  // Valores del curso: son el máximo; el descuento llega hasta el 50 %
   const gradeFee = cls.enrollmentFee ? Math.round(cls.enrollmentFee) : null;
-  if (gradeFee !== null && enrollmentFee > gradeFee) {
-    throw new HttpError(400, `La matrícula de ${cls.name} no puede pasar de ${formatCOP(gradeFee)}`);
+  const gradeTuition = cls.tuitionAmount && cls.installments ? Math.round(cls.tuitionAmount) : null;
+  if (gradeFee !== null) {
+    if (enrollmentFee > gradeFee) throw new HttpError(400, `La matrícula de ${cls.name} no puede pasar de ${formatCOP(gradeFee)}`);
+    if (enrollmentFee < Math.ceil(gradeFee / 2)) throw new HttpError(400, `El descuento de la matrícula llega hasta el 50 %: mínimo ${formatCOP(Math.ceil(gradeFee / 2))}`);
+  }
+  if (gradeTuition !== null && installments > 0) {
+    if (tuitionAmount > gradeTuition) throw new HttpError(400, `La pensión de ${cls.name} no puede pasar de ${formatCOP(gradeTuition)}`);
+    if (tuitionAmount < Math.ceil(gradeTuition / 2)) throw new HttpError(400, `El descuento de la pensión llega hasta el 50 %: mínimo ${formatCOP(Math.ceil(gradeTuition / 2))}`);
+  }
+  // Curso con valores completos: el asistente cobra exactamente eso, sin plan ni descuentos
+  if (!can(actor.role, 'FIN_MANAGE') && gradeFee !== null && gradeTuition !== null) {
+    if (enrollmentFee !== gradeFee || tuitionAmount !== gradeTuition || installments !== cls.installments) {
+      throw new HttpError(403, 'Los descuentos solo los aplica administración o contabilidad');
+    }
+    return { plan: null, enrollmentFee, tuitionAmount, installments, firstDue, tuitionStart };
   }
   // Quien no maneja finanzas (asistente) cobra exactamente lo que dice el plan
   if (!can(actor.role, 'FIN_MANAGE')) {
@@ -394,7 +416,7 @@ export async function createEnrollment(actor: Actor, input: EnrollInput) {
     }
 
     const money = pay
-      ? `Cobros: ${pay.enrollmentFee > 0 ? `matrícula ${formatCOP(pay.enrollmentFee)}` : 'sin matrícula'}${pay.installments ? ` + ${pay.installments} mensualidades de ${formatCOP(pay.tuitionAmount)}` : ''}${pay.plan ? ` (plan "${pay.plan.name}")` : ' (valores propios)'}`
+      ? `Cobros: ${pay.enrollmentFee > 0 ? `matrícula ${formatCOP(pay.enrollmentFee)}` : 'sin matrícula'}${pay.installments ? ` + ${pay.installments} mensualidades de ${formatCOP(pay.tuitionAmount)}` : ''}${pay.plan ? ` (plan "${pay.plan.name}")` : cls.enrollmentFee ? ' (valores del curso)' : ' (valores propios)'}${discountText(cls, pay)}`
       : 'Sin cobros generados';
     await audit(tx, actor, {
       action: 'ENROLL', entityType: 'ENROLLMENT', entityId: enrollment.id,

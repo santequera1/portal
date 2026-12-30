@@ -97,6 +97,9 @@ model Class {
   totalSemesters Int? // solo programas por semestres
   // Valor máximo de la matrícula del grado (Minerva). Vacío: lo dice el plan de pago
   enrollmentFee  Float?
+  // Pensión mensual y número de meses del periodo (Fundisalud: 5 por semestre). Vacío: lo dice el plan
+  tuitionAmount  Float?
+  installments   Int?
 
   session            AcademicSession     @relation(fields: [sessionId], references: [id])
   organization       Organization?       @relation(fields: [organizationId], references: [id])
